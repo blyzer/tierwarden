@@ -1,0 +1,28 @@
+{
+  "expect_body": {
+    "text": "event: message\r\ndata: {\"delta\":\"año ✓ \\u00e9\"}\r\n\r\ndata: [DONE]\r\n\r\n"
+  },
+  "expect_head": "HTTP/1.1 200 OK\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\nContent-Type: text/event-stream\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nTransfer-Encoding: chunked\r\n\r\n",
+  "kind": "http",
+  "name": "chat_stream_split_crlf_utf8",
+  "request": {
+    "text": "POST /v1/chat/completions?golden=chat_stream_split_crlf_utf8 HTTP/1.1\r\nHost: 127.0.0.1:8318\r\nUser-Agent: omp-golden/1\r\nContent-Type: application/json\r\nContent-Length: 83\r\n\r\n{\"model\":\"gpt-6.1-sol\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"hola\"}]}"
+  },
+  "response_pieces": [
+    {
+      "text": "HTTP/1.1 200 OK\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\nContent-Type: text/event-stream\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nTransfer-Encoding: chunked\r\n\r\n"
+    },
+    {
+      "text": "21\r\nevent: message\r\ndata: {\"delta\":\"a\r\n"
+    },
+    {
+      "text": "14\r\nño ✓ \\u00e9\"}\r\n\r\n\r\n"
+    },
+    {
+      "text": "10\r\ndata: [DONE]\r\n\r\n\r\n"
+    },
+    {
+      "text": "0\r\n\r\n"
+    }
+  ]
+}

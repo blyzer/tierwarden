@@ -1,0 +1,7 @@
+/target
+# G12 captures (record mode) never go to git: they hold prompts and PII (D01 §A4).
+/captures
+/dist
+# tw-catalog private rosters for its #[ignore]d tests (TIERBRIDGE_LOCAL_FIXTURES); never published.
+/local-fixtures/
+/prototype/out/results.json

@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "RFC 6455 sample WebSocket nonce used in conformance goldens and tests"
+regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''']

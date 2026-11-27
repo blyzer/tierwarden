@@ -1,0 +1,40 @@
+{
+  "expect_body": {
+    "text": "data: {\"id\":\"chatcmpl-g\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hola\"}}]}\n\ndata: {\"id\":\"chatcmpl-g\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\", \"}}]}\n\n: keep-alive\n\ndata: {\"id\":\"chatcmpl-g\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"¿qué\"}}]}\n\ndata: {\"id\":\"chatcmpl-g\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" tal?\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":4}}\n\ndata: [DONE]\n\n"
+  },
+  "expect_head": "HTTP/1.1 200 OK\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\nContent-Type: text/event-stream\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nTransfer-Encoding: chunked\r\n\r\n",
+  "kind": "http",
+  "name": "chat_stream_keepalive",
+  "request": {
+    "text": "POST /v1/chat/completions?golden=chat_stream_keepalive HTTP/1.1\r\nHost: 127.0.0.1:8318\r\nUser-Agent: omp-golden/1\r\nAccept: text/event-stream\r\nContent-Type: application/json\r\nContent-Length: 83\r\n\r\n{\"model\":\"gpt-6.1-sol\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"hola\"}]}"
+  },
+  "response_pieces": [
+    {
+      "text": "HTTP/1.1 200 OK\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\nContent-Type: text/event-stream\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nTransfer-Encoding: chunked\r\n\r\n"
+    },
+    {
+      "text": "6f\r\ndata: {\"id\":\"chatcmpl-g\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hola\"}}]}\n\n\r\n"
+    },
+    {
+      "text": "6d\r\ndata: {\"id\":\"chatcmpl-g\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\", \"}}]}\n\n\r\n"
+    },
+    {
+      "text": "e\r\n: keep-alive\n\n\r\n"
+    },
+    {
+      "text": "71\r\ndata: {\"id\":\"chatcmpl-g\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"¿qué\"}}]}\n\n\r\n"
+    },
+    {
+      "text": "70\r\ndata: {\"id\":\"chatcmpl-g\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" tal?\"}}]}\n\n\r\n"
+    },
+    {
+      "text": "48\r\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":4}}\n\n\r\n"
+    },
+    {
+      "text": "e\r\ndata: [DONE]\n\n\r\n"
+    },
+    {
+      "text": "0\r\n\r\n"
+    }
+  ]
+}

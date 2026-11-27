@@ -1,0 +1,69 @@
+{
+  "early": {
+    "text": ""
+  },
+  "end": "upstream_eof",
+  "kind": "ws",
+  "messages": [
+    {
+      "dir": "c2s",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.create\",\"model\":\"claude-sonnet-5-5\",\"input\":\"fail\"}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.created\",\"response\":{\"id\":\"resp_err\"}}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"error\",\"error\":{\"type\":\"server_error\",\"code\":\"upstream_error\",\"message\":\"anthropic returned 529 overloaded\"}}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 8,
+      "payload": {
+        "b64": "A/N1cHN0cmVhbSBlcnJvcg=="
+      }
+    }
+  ],
+  "name": "ws_upstream_error_a",
+  "permessage_deflate": false,
+  "request": {
+    "text": "GET /v1/responses?golden=ws_upstream_error_a HTTP/1.1\r\nHost: 127.0.0.1:8318\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nOpenAI-Beta: responses_websockets=2026-02-06\r\n\r\n"
+  },
+  "steps": [
+    {
+      "dir": "c2s",
+      "frame": {
+        "b64": "gcU2b1m8TU0txUYKe4YUHTzPRgA3z1NBOs5TDi3ZFEN70VkLPNAUVXvfWg4s2FNCKtNYATzIG1p0iRRDe9VYHyzIFFV72lcGNZ5L"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "gTh7InR5cGUiOiJyZXNwb25zZS5jcmVhdGVkIiwicmVzcG9uc2UiOnsiaWQiOiJyZXNwX2VyciJ9fQ=="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "gXZ7InR5cGUiOiJlcnJvciIsImVycm9yIjp7InR5cGUiOiJzZXJ2ZXJfZXJyb3IiLCJjb2RlIjoidXBzdHJlYW1fZXJyb3IiLCJtZXNzYWdlIjoiYW50aHJvcGljIHJldHVybmVkIDUyOSBvdmVybG9hZGVkIn19"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "iBAD83Vwc3RyZWFtIGVycm9y"
+      }
+    }
+  ],
+  "switching_head": "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n"
+}

@@ -1,0 +1,140 @@
+{
+  "early": {
+    "text": ""
+  },
+  "end": "close",
+  "kind": "ws",
+  "messages": [
+    {
+      "dir": "c2s",
+      "opcode": 1,
+      "payload": {
+        "text": ""
+      }
+    },
+    {
+      "dir": "c2s",
+      "opcode": 9,
+      "payload": {
+        "text": "hb"
+      }
+    },
+    {
+      "dir": "c2s",
+      "opcode": 2,
+      "payload": {
+        "b64": "AAECA/8="
+      }
+    },
+    {
+      "dir": "c2s",
+      "opcode": 9,
+      "payload": {
+        "text": ""
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 10,
+      "payload": {
+        "text": ""
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 2,
+      "payload": {
+        "text": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"rate_limits.updated\",\"rate_limits\":[]}"
+      }
+    },
+    {
+      "dir": "c2s",
+      "opcode": 8,
+      "payload": {
+        "b64": "A+lnb2luZyBhd2F5"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 8,
+      "payload": {
+        "b64": "A+lnb2luZyBhd2F5"
+      }
+    }
+  ],
+  "name": "ws_mixed_text_binary_control",
+  "permessage_deflate": false,
+  "request": {
+    "text": "GET /v1/responses?golden=ws_mixed_text_binary_control HTTP/1.1\r\nHost: 127.0.0.1:8318\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nOpenAI-Beta: responses_websockets=2026-02-06\r\n\r\n"
+  },
+  "steps": [
+    {
+      "dir": "c2s",
+      "frame": {
+        "b64": "gYA2ohMp"
+      }
+    },
+    {
+      "dir": "c2s",
+      "frame": {
+        "b64": "AoM8LwpHPC4I"
+      }
+    },
+    {
+      "dir": "c2s",
+      "frame": {
+        "b64": "iYJzT1cDGy0="
+      }
+    },
+    {
+      "dir": "c2s",
+      "frame": {
+        "b64": "gIJ04so8dx0="
+      }
+    },
+    {
+      "dir": "c2s",
+      "frame": {
+        "b64": "iYBGSXBu"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "igA="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "gn4AfgkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQ=="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "gS97InR5cGUiOiJyYXRlX2xpbWl0cy51cGRhdGVkIiwicmF0ZV9saW1pdHMiOltdfQ=="
+      }
+    },
+    {
+      "dir": "c2s",
+      "frame": {
+        "b64": "iIwH8YAgBBjnT26f5wBmhuFZ"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "iAwD6WdvaW5nIGF3YXk="
+      }
+    }
+  ],
+  "switching_head": "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n"
+}

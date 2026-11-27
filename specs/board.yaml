@@ -1,0 +1,72 @@
+# Kanban de decisiones de tierwarden (agile-coach: flujo continuo, WIP limitado, definición de hecho explícita)
+wip_limit: 3 # decisiones en "authoring" + "review" a la vez
+columns: [backlog, authoring, review, user-confirm, decided]
+definition_of_done:
+  - archivo specs/decisions/DNN-*.md con los siete pasos de Seis Sombreros (azul, blanco, rojo, amarillo, negro, verde, azul)
+  - cada hecho del sombrero blanco con evidencia (archivo:línea, cifra de specs/discovery/)
+  - revisión Elefante y Pez dorado convergentes (verdict: accept) o sus objeciones resueltas en el archivo, máximo 2 rondas
+  - decisiones de producto confirmadas por el usuario
+  - verify: comando que comprueba que el archivo existe y contiene las secciones (ver specs/decisions/README.md)
+waves:
+  - id: 1
+    note: no dependen de otras decisiones
+    items: [D01, D03, D05, D07, D10]
+  - id: 2
+    note: dependen del alcance (D01) y de la migración (D03)
+    items: [D02, D04, D06, D08, D09]
+items:
+  D01: { title: "Alcance de la v1", kind: product, column: backlog }
+  D02:
+    {
+      title: "Compatibilidad con config, API de gestión y clientes de CLIProxyAPI",
+      kind: product,
+      column: backlog,
+      depends_on: [D01, D03],
+    }
+  D03:
+    {
+      title: "Migración y convivencia con CLIProxyAPI",
+      kind: product,
+      column: backlog,
+    }
+  D04:
+    {
+      title: "Modelo de extensión",
+      kind: technical,
+      column: backlog,
+      depends_on: [D01],
+    }
+  D05:
+    {
+      title: "Núcleo: runtime, HTTP, streaming, representación canónica",
+      kind: technical,
+      column: backlog,
+    }
+  D06:
+    {
+      title: "Planificador único: pool de credenciales + ranking/cuotas/presupuesto",
+      kind: technical,
+      column: backlog,
+      depends_on: [D01, D05],
+    }
+  D07: { title: "Persistencia", kind: technical, column: backlog }
+  D08:
+    {
+      title: "Catálogo normalizado como fuente de verdad",
+      kind: technical,
+      column: backlog,
+      depends_on: [D01],
+    }
+  D09:
+    {
+      title: "Seguridad: bóveda, aislamiento, superficie de gestión",
+      kind: technical,
+      column: backlog,
+      depends_on: [D04, D07],
+    }
+  D10:
+    {
+      title: "Repo, visibilidad, licencia y atribución",
+      kind: product,
+      column: backlog,
+    }

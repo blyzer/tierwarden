@@ -1,0 +1,69 @@
+{
+  "early": {
+    "text": ""
+  },
+  "end": "upstream_eof",
+  "kind": "ws",
+  "messages": [
+    {
+      "dir": "c2s",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.create\",\"model\":\"claude-sonnet-5-5\",\"input\":\"fail\"}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.created\",\"response\":{\"id\":\"resp_err\"}}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"error\",\"error\":{\"type\":\"server_error\",\"code\":\"upstream_error\",\"message\":\"anthropic returned 529 overloaded\"}}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 8,
+      "payload": {
+        "b64": "A/N1cHN0cmVhbSBlcnJvcg=="
+      }
+    }
+  ],
+  "name": "ws_upstream_error_b",
+  "permessage_deflate": true,
+  "request": {
+    "text": "GET /v1/responses?golden=ws_upstream_error_b HTTP/1.1\r\nHost: 127.0.0.1:8318\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Extensions: permessage-deflate; client_max_window_bits\r\nOpenAI-Beta: responses_websockets=2026-02-06\r\n\r\n"
+  },
+  "steps": [
+    {
+      "dir": "c2s",
+      "frame": {
+        "b64": "wcJimFPTblFi3eK4X9ayIyfFVY48kIIDw7O5SGHLgUW6L1xqBJJ11cvZeVZpgn7sg/Bvu/dd0ILB2lGktkehorgh0iOnkp2e"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "wTQ8yrEJACAMBMBdvhYHcBkR/cJGJaaRkN1txPY4g55FJAj3mmMzVmFRNoRPSIbe3skUgfsF"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "wVg8zEEKgCAUhOGryFu3ClrUZUJyqKB6MloQ4t1LyFYD3w+TJN4eMghIpTTfDql6AC9wrHlSV/T0IRJ2/31HCHYuyR5xofp1MkQ8ecCZru2Nvi+bWgcnOT8A"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "iBAD83Vwc3RyZWFtIGVycm9y"
+      }
+    }
+  ],
+  "switching_head": "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Extensions: permessage-deflate; client_no_context_takeover; server_no_context_takeover\r\n\r\n"
+}

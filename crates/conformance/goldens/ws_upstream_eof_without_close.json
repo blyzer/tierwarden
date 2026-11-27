@@ -1,0 +1,82 @@
+{
+  "early": {
+    "text": ""
+  },
+  "end": "upstream_eof",
+  "kind": "ws",
+  "messages": [
+    {
+      "dir": "c2s",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.create\",\"model\":\"claude-sonnet-5-5\",\"input\":[{\"role\":\"user\",\"content\":\"turn 0 of ws_upstream_eof_without_close\"}]}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.created\",\"response\":{\"id\":\"resp_ws_upstream_eof_without_close_0\",\"status\":\"in_progress\"}}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.output_text.delta\",\"item_id\":\"msg_0\",\"delta\":\"palabra 0 repetida repetida \"}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.output_text.delta\",\"item_id\":\"msg_0\",\"delta\":\"palabra 1 repetida repetida \"}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.completed\",\"response\":{\"id\":\"resp_ws_upstream_eof_without_close_0\",\"status\":\"completed\",\"usage\":{\"input_tokens\":40,\"output_tokens\":2}}}"
+      }
+    }
+  ],
+  "name": "ws_upstream_eof_without_close",
+  "permessage_deflate": false,
+  "request": {
+    "text": "GET /v1/responses?golden=ws_upstream_eof_without_close HTTP/1.1\r\nHost: 127.0.0.1:8318\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nOpenAI-Beta: responses_websockets=2026-02-06\r\n\r\n"
+  },
+  "steps": [
+    {
+      "dir": "c2s",
+      "frame": {
+        "b64": "gf4AhDaAQjZNojZPRuVgDBTyJ0VG7yxFU64hRFPhNlMUrGBbWeQnWhS6YFVa4TdSU60xWVjuJ0IbtW8DFKxgX1jwN0IUuhlNFPItWlOieBRD8ydEFKxgVVnuNlNY9GAMFPQ3RFigchZZ5mJBRd83RkX0MFNX7R1TWeYdQV/0KllD9B1VWu8xUxT9H0s="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "gWt7InR5cGUiOiJyZXNwb25zZS5jcmVhdGVkIiwicmVzcG9uc2UiOnsiaWQiOiJyZXNwX3dzX3Vwc3RyZWFtX2VvZl93aXRob3V0X2Nsb3NlXzAiLCJzdGF0dXMiOiJpbl9wcm9ncmVzcyJ9fQ=="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "gV57InR5cGUiOiJyZXNwb25zZS5vdXRwdXRfdGV4dC5kZWx0YSIsIml0ZW1faWQiOiJtc2dfMCIsImRlbHRhIjoicGFsYWJyYSAwIHJlcGV0aWRhIHJlcGV0aWRhICJ9"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "gV57InR5cGUiOiJyZXNwb25zZS5vdXRwdXRfdGV4dC5kZWx0YSIsIml0ZW1faWQiOiJtc2dfMCIsImRlbHRhIjoicGFsYWJyYSAxIHJlcGV0aWRhIHJlcGV0aWRhICJ9"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "gX4AmXsidHlwZSI6InJlc3BvbnNlLmNvbXBsZXRlZCIsInJlc3BvbnNlIjp7ImlkIjoicmVzcF93c191cHN0cmVhbV9lb2Zfd2l0aG91dF9jbG9zZV8wIiwic3RhdHVzIjoiY29tcGxldGVkIiwidXNhZ2UiOnsiaW5wdXRfdG9rZW5zIjo0MCwib3V0cHV0X3Rva2VucyI6Mn19fQ=="
+      }
+    }
+  ],
+  "switching_head": "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n"
+}

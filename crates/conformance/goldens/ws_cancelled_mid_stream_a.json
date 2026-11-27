@@ -1,0 +1,69 @@
+{
+  "early": {
+    "text": ""
+  },
+  "end": "client_cancel",
+  "kind": "ws",
+  "messages": [
+    {
+      "dir": "c2s",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.create\",\"model\":\"claude-sonnet-5-5\",\"input\":\"cancel me\"}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.created\",\"response\":{\"id\":\"resp_cancel\"}}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.output_text.delta\",\"delta\":\"uno \"}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.output_text.delta\",\"delta\":\"dos \"}"
+      }
+    }
+  ],
+  "name": "ws_cancelled_mid_stream_a",
+  "permessage_deflate": false,
+  "request": {
+    "text": "GET /v1/responses?golden=ws_cancelled_mid_stream_a HTTP/1.1\r\nHost: 127.0.0.1:8318\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nOpenAI-Beta: responses_websockets=2026-02-06\r\n\r\n"
+  },
+  "steps": [
+    {
+      "dir": "c2s",
+      "frame": {
+        "b64": "gco2XnFCTXwFO0Y7U3gULBQxRjEfMVNwEjBTPwUnFHJTL1k6FC4UZFMhWj8EJlNzAi1YMBQ2G2tcdxRyUytYLgQ2FGRTIVcwEidafhwnFCM="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "gTt7InR5cGUiOiJyZXNwb25zZS5jcmVhdGVkIiwicmVzcG9uc2UiOnsiaWQiOiJyZXNwX2NhbmNlbCJ9fQ=="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "gTR7InR5cGUiOiJyZXNwb25zZS5vdXRwdXRfdGV4dC5kZWx0YSIsImRlbHRhIjoidW5vICJ9"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "gTR7InR5cGUiOiJyZXNwb25zZS5vdXRwdXRfdGV4dC5kZWx0YSIsImRlbHRhIjoiZG9zICJ9"
+      }
+    }
+  ],
+  "switching_head": "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n"
+}

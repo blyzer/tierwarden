@@ -1,0 +1,186 @@
+{
+  "early": {
+    "text": ""
+  },
+  "end": "close",
+  "kind": "ws",
+  "messages": [
+    {
+      "dir": "c2s",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.create\",\"model\":\"claude-sonnet-5-5\",\"input\":[{\"role\":\"user\",\"content\":\"turn 0 of ws_codex_08\"}]}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.created\",\"response\":{\"id\":\"resp_ws_codex_08_0\",\"status\":\"in_progress\"}}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.output_text.delta\",\"item_id\":\"msg_0\",\"delta\":\"palabra 0 repetida repetida \"}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 9,
+      "payload": {
+        "text": "keepalive"
+      }
+    },
+    {
+      "dir": "c2s",
+      "opcode": 10,
+      "payload": {
+        "text": "keepalive"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.output_text.delta\",\"item_id\":\"msg_0\",\"delta\":\"palabra 1 repetida repetida \"}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.output_text.delta\",\"item_id\":\"msg_0\",\"delta\":\"palabra 2 repetida repetida \"}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.output_text.delta\",\"item_id\":\"msg_0\",\"delta\":\"palabra 3 repetida repetida \"}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.output_text.delta\",\"item_id\":\"msg_0\",\"delta\":\"palabra 4 repetida repetida \"}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.output_text.delta\",\"item_id\":\"msg_0\",\"delta\":\"palabra 5 repetida repetida \"}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.completed\",\"response\":{\"id\":\"resp_ws_codex_08_0\",\"status\":\"completed\",\"usage\":{\"input_tokens\":40,\"output_tokens\":6}}}"
+      }
+    },
+    {
+      "dir": "c2s",
+      "opcode": 8,
+      "payload": {
+        "b64": "A+g="
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 8,
+      "payload": {
+        "b64": "A+g="
+      }
+    }
+  ],
+  "name": "ws_codex_08",
+  "permessage_deflate": true,
+  "request": {
+    "text": "GET /v1/responses?golden=ws_codex_08 HTTP/1.1\r\nHost: 127.0.0.1:8318\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Extensions: permessage-deflate; client_max_window_bits\r\nOpenAI-Beta: responses_websockets=2026-02-06\r\n\r\n"
+  },
+  "steps": [
+    {
+      "dir": "c2s",
+      "frame": {
+        "b64": "weVrW3buf5c35Khreqq68G5DgMk7To9x02qLF9cOIR3khyiTq00HvEeRTIRshkneQ4+o5l74bIaexUAxPkcgBOej87oPIgiD8bUcwejVwo+dMGZBDf8dK36XPBU1fByhr7JJrulpbEbZDW8="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "wUw8yjEKwCAMRuG7/HMpjsXLBNFQXFRMSlvEuzdDcX3vG9C3MTw6S6tFeI+dg3LCthL8QE6/oVso1sQPuYOcKdGgl9jNhVqvpyHBnB8A"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "wUZkzEEKgCAUhOGriAeI1l1GJhxCUHrYCEF098IWLdwNDP93DfDeZE1BPDVFZuGNk1hCt8uxde57Fm/IWCvc7CqNShH/8PcD"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "iQlrZWVwYWxpdmU="
+      }
+    },
+    {
+      "dir": "c2s",
+      "frame": {
+        "b64": "iokJOPX7Yl2Qi2hUnI1s"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "wRSszLEAAAAAgDCm/OUS6Exgl07qAg=="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "wRSszLEAAAAAgDCn/OES6Exgl07qAg=="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "wRSszLEAAAAAgDCo/N0S6Exgl07qAg=="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "wRSszLEAAAAAgDCp/NkS6Exgl07qAg=="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "wRSszLEAAAAAgDCq/NUS6Exgl07qAg=="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "wTyckjsKACAMQ+/i7OAg3kekOKitII69u+IHBLeuIS+8If96oFIziO74or35uDlcspQAZ8cara7/iRwzDwA="
+      }
+    },
+    {
+      "dir": "c2s",
+      "frame": {
+        "b64": "iIJ+Kt49fcI="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "iAID6A=="
+      }
+    }
+  ],
+  "switching_head": "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Extensions: permessage-deflate; client_no_context_takeover\r\n\r\n"
+}

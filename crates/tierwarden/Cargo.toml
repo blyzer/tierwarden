@@ -1,0 +1,20 @@
+[package]
+name = "tierwarden"
+description = "LLM gateway; F0: byte-faithful Legacy proxy in front of CLIProxyAPI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+clap.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tw-http.workspace = true
+tw-record.workspace = true
+tw-upstream.workspace = true
+
+[lints]
+workspace = true

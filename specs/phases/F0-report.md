@@ -1,0 +1,61 @@
+# F0: proxy `Legacy` en `:8318` (informe)
+
+Estado: construido y probado; **no está en vivo**. omp sigue apuntando a CPA en `:8317`.
+
+## Qué se construyó
+
+- `tierwarden` escucha en `127.0.0.1:8318` y reenvía todo a CPA en `127.0.0.1:8317`: HTTP, SSE y WebSocket (túnel tras el `101`), byte a byte y sin buffer.
+- Reintento solo si la conexión falla antes de enviar la petición (cada 250 ms, máximo 5 s). Después responde `503` o `429` con `Retry-After`. Una petición enviada nunca se repite.
+- `--record <DIR>` (G12): graba cada intercambio con las credenciales tapadas en cabeceras, query, cuerpos, SSE y frames WS (incluidos los comprimidos). Directorio 0700, archivos 0600, prohibido dentro de un repo git, tope de 8 MiB por intercambio.
+- `--inject-limit`: responde `429`/`503` sin tocar CPA, para la prueba U7 en vivo.
+- Apagado ordenado con SIGTERM/SIGINT (vacía conexiones, máximo 30 s).
+
+## Puertas
+
+| Puerta | Resultado | Umbral |
+|---|---|---|
+| K0 byte a byte | 13 goldens HTTP/SSE y 22 sesiones WS idénticas en ambos sentidos; 1 intento por sesión; 0 credenciales en las capturas | idéntico; ≥20 sesiones WS |
+| K2 TTFT extra p95 | 1,9–2,9 ms; con grabación 4,4–4,6 ms (build de desarrollo, cota superior) | ≤5 ms |
+| U7 límite | `503`/`429` con `Retry-After`; con `--inject-limit`, ≤2 ms sin contactar CPA | `Retry-After` real |
+| Reinicio | tras SIGKILL, el proceso relanzado sirve en 30–40 ms; puerto ocupado ⇒ sale con 1 | reinicio automático |
+| Vuelta atrás | 0,54–0,95 s (sobre un `models.yml` sintético) | ≤60 s |
+
+Medición en vivo de solo lectura (`scripts/live-gates.sh --run`): CPA `/healthz` correcto; tierwarden no estaba arrancado. Conteo U7 de los últimos 7 días: 562 `model_change`, 49 por fallback.
+
+## Cómo pasarlo a vivo (requiere aprobación del usuario)
+
+1. `scripts/install-launchd.sh --apply` (agente `dev.tierwarden.proxy`, KeepAlive, logs en `~/Library/Logs/tierwarden`; binario en `dist/tierwarden`).
+2. `scripts/live-gates.sh --run` para comparar `/v1/models` por ambos puertos.
+3. `scripts/switch-omp.sh --apply`: copia de seguridad de `~/.omp/agent/models.yml` y cambio de las URLs locales `:8317` → `:8318`.
+4. Vuelta atrás: `scripts/rollback.sh --apply` (o `--from-backup latest`).
+
+## Riesgos abiertos
+
+- Con grabación, K2 queda a 0,4 ms del umbral; es lo primero que fallaría con más carga.
+- K2 se midió en build de desarrollo; falta repetirlo en release y en vivo.
+- El reinicio se probó relanzando el binario, no con launchd real.
+- tierwarden pasa a ser punto único para omp hasta la vuelta atrás; mitigado con KeepAlive y `rollback.sh`.
+
+## Pendiente de F0
+
+- Catálogo y export a omp (D01 §A4): traer `catalog` y `sync` de llm-tierbridge.
+- El rol advisor queda fuera por decisión del usuario.
+
+## Catálogo
+
+Ensayo `tw-sync sync run --dry-run` (909fb6f) del 2026-11-27 sobre las entradas reales, solo lectura: copia temporal de `~/.omp/agent` (`models.yml`, `config.yml`, `cliproxyapi-models.json`) y clon temporal de `llm-tierbridge-data`; candidato revalidado con `tw-sync validate --config`.
+
+| Medida | Antes | Después |
+|---|---|---|
+| Proveedores | 9 | 9 |
+| Modelos en `models.yml` | 1103 | 1112 |
+| easycliproxy | 983 | 993 (+14 −4) |
+| dsh | 45 | 44 (+0 −1) |
+| dg-ai-free, jarvis-free, kilo-free, omniroute, ovh-free, vercel, vireonix-free | 18, 9, 16, 19, 12, 0, 1 | sin cambios |
+| Referencias de `config.yml` sin resolver (roles / fallback) | 0 / 2 | 0 / 2 |
+| Avisos de cadena rota (entradas de `fallbackChains` sin resolver) | 2 | 2 (0 nuevas rotas) |
+| Validación | — | OK (exit 0) |
+
+- Referencias: 36 en `config.yml`, 10 contra proveedores gestionados (8 resuelven, 2 ya no resolvían antes), 26 externas.
+- Fuentes: catálogo fusionado de 4385 modelos; models.dev +21 −9, omp-live:easycliproxy +34 −3, omp-live:dsh −1, el resto sin cambios.
+- `~/.omp/agent/models.yml`: mtime y sha256 iguales antes y después; `config.yml` y el repo de datos, intactos.

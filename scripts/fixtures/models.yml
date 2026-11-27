@@ -1,0 +1,23 @@
+# Synthetic omp models.yml for scripts/test-ops.sh. Fake providers and keys only.
+providers:
+  fakecpa:
+    baseUrl: http://127.0.0.1:8317/v1
+    apiKey: sk-test-0000000000000000fakecpa # gitleaks:allow
+    api: openai-completions
+    # comment mentioning http://127.0.0.1:8317/v1 must stay untouched
+  fakecpa-localhost:
+    baseUrl: "http://localhost:8317/v1"
+    apiKey: sk-test-1111111111111111fakelh # gitleaks:allow
+  fakecpa-bare:
+    baseUrl: 'http://127.0.0.1:8317'
+    apiKey: sk-test-2222222222222222fakebr # gitleaks:allow
+  elsewhere:
+    baseUrl: http://127.0.0.1:83170/v1
+    apiKey: sk-test-3333333333333333fakeel # gitleaks:allow
+    docsUrl: http://127.0.0.1:8317/v1
+  remote:
+    baseUrl: https://api.example.invalid:8317/v1
+    apiKey: sk-test-4444444444444444fakerm # gitleaks:allow
+    modelOverrides:
+      fake-model:
+        contextWindow: 8192

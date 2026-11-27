@@ -1,0 +1,23 @@
+[package]
+name = "tw-conformance"
+description = "tierwarden F0 gates: K0 goldens, K2 TTFT overhead, U7 limit responses (D05 §6 P9)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+serde_json.workspace = true
+tw-record.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true
+tw-http.workspace = true
+tw-record.workspace = true
+tw-upstream.workspace = true
+
+[lints]
+workspace = true

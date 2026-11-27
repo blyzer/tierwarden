@@ -1,0 +1,69 @@
+{
+  "early": {
+    "text": ""
+  },
+  "end": "client_cancel",
+  "kind": "ws",
+  "messages": [
+    {
+      "dir": "c2s",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.create\",\"model\":\"claude-sonnet-5-5\",\"input\":\"cancel me\"}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.created\",\"response\":{\"id\":\"resp_cancel\"}}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.output_text.delta\",\"delta\":\"uno \"}"
+      }
+    },
+    {
+      "dir": "s2c",
+      "opcode": 1,
+      "payload": {
+        "text": "{\"type\":\"response.output_text.delta\",\"delta\":\"dos \"}"
+      }
+    }
+  ],
+  "name": "ws_cancelled_mid_stream_b",
+  "permessage_deflate": true,
+  "request": {
+    "text": "GET /v1/responses?golden=ws_cancelled_mid_stream_b HTTP/1.1\r\nHost: 127.0.0.1:8318\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Extensions: permessage-deflate; client_max_window_bits\r\nOpenAI-Beta: responses_websockets=2026-02-06\r\n\r\n"
+  },
+  "steps": [
+    {
+      "dir": "c2s",
+      "frame": {
+        "b64": "wcVih2tZdk5aV+KnZ1yyLPOXgEGJNGp7qv3WikbaU1k2xb3EGkKKI2pud0A6XigHHbO4RyBz9V77BSeXQv7ea3nCk9z6U7y9g6Ri"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "wTY8ykEKABAQBdC7/LUcwGWk8RdKCBtNc3cb2b6eYp9BBEyu0duil8m0meE+IShKfidKasIKsws="
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "wTFkzLEJACAMRNFVJAM4gMuIYDoxFncgiLsrpEz1q/9OWI1YRIVu5K4D7SPeIpyW5D4A"
+      }
+    },
+    {
+      "dir": "s2c",
+      "frame": {
+        "b64": "wRaUyzENAAAAwjCz/Bz4T5iFCagz6TAH"
+      }
+    }
+  ],
+  "switching_head": "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Extensions: permessage-deflate\r\n\r\n"
+}

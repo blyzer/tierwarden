@@ -1,0 +1,19 @@
+{
+  "expect_body": {
+    "text": "{\"error\":{\"message\":\"unknown provider for model id-privado-01\",\"type\":\"server_error\"}}"
+  },
+  "expect_head": "HTTP/1.1 502 Bad Gateway\r\nContent-Type: application/json; charset=utf-8\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nContent-Length: 86\r\n\r\n",
+  "kind": "http",
+  "name": "cpa_502",
+  "request": {
+    "text": "POST /v1/chat/completions?golden=cpa_502 HTTP/1.1\r\nHost: 127.0.0.1:8318\r\nUser-Agent: omp-golden/1\r\nContent-Type: application/json\r\nContent-Length: 83\r\n\r\n{\"model\":\"gpt-6.1-sol\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"hola\"}]}"
+  },
+  "response_pieces": [
+    {
+      "text": "HTTP/1.1 502 Bad Gateway\r\nContent-Type: application/json; charset=utf-8\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nContent-Length: 86\r\n\r\n"
+    },
+    {
+      "text": "{\"error\":{\"message\":\"unknown provider for model id-privado-01\",\"type\":\"server_error\"}}"
+    }
+  ]
+}
