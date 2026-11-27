@@ -1,30 +1,56 @@
 //! K2 (D05 §6 P9, D01 F0): TTFT overhead of `Legacy` ≤ 5 ms p95, upstream fake with a 50 ms tick.
 //!
 //! TTFT = from opening the client connection to receiving the first SSE event, so the proxy's extra connect
-//! to CPA counts. Each round runs 8 requests in flight (peak of 7-8 in the live window, D05 blanco) for each
-//! mode, interleaved: direct to the fake, through the proxy, through the proxy with G12 recording. Numbers
-//! go to stderr and to `$CARGO_TARGET_TMPDIR/k2.json`. Run in the dev profile, they are an upper bound.
+//! to CPA counts. The overhead comes from paired samples: one request straight to the fake and one through
+//! the proxy, started together as two tasks, with the one spawned first alternating from pair to pair. Both
+//! halves run under the same load at the same instant, so a stall of the host hits both; pairs taken back to
+//! back share only slow drift, and on a loaded host their direct-vs-direct spread alone exceeded the gate.
+//! `PAIRS_IN_FLIGHT` pairs run at a time: 8 requests in flight (peak of 7-8 in the live window, D05 blanco),
+//! half of them direct. The gate is the p95 of the per-pair differences (proxy − direct) over `PAIRS` pairs,
+//! not the difference of two separately measured p95s. Warm-up pairs before and cool-down pairs after are run
+//! and discarded: no measured pair sees lazy initialisation, the ramp-up or the drain. `Legacy` and `Legacy`
+//! with G12 recording get one paired run each. Numbers go to stderr and to `$CARGO_TARGET_TMPDIR/k2.json`.
+//! Run in the dev profile, they are an upper bound.
 
 #[path = "../../tw-http/tests/support/mod.rs"]
 mod support;
 
 use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use serde_json::json;
-use support::{FAST_RETRY, FakeUpstream, Proxy, RawConn};
+use serde_json::{Value, json};
+use support::{FakeUpstream, Proxy, RawConn};
 use tokio::time::{Instant, sleep};
-use tw_http::{LegacyExecutor, LimitResponse};
 use tw_record::Recorder;
-use tw_upstream::LegacyUpstream;
 
 const TICK: Duration = Duration::from_millis(50);
 const IN_FLIGHT: usize = 8;
-const ROUNDS: usize = 25;
+const PAIRS_IN_FLIGHT: usize = IN_FLIGHT / 2;
+/// Run and discarded before measuring: first connections pay for lazy initialisation, the load ramps up.
+const WARMUP_PAIRS: usize = 64;
+/// Measured pairs per proxy variant.
+const PAIRS: usize = 1000;
+/// Run and discarded after measuring, so `IN_FLIGHT` requests stay in flight until the last measured pair ends.
+const COOLDOWN_PAIRS: usize = PAIRS_IN_FLIGHT;
 const FIRST: &[u8] = b"data: {\"choices\":[{\"delta\":{\"content\":\"Hola\"}}]}\n\n";
 const GATE: Duration = Duration::from_millis(5);
 
-async fn ttft(addr: SocketAddr) -> Duration {
+const _: () = assert!(PAIRS >= 1000, "K2 rests on at least 1000 pairs");
+
+/// Requests in flight right now, across all workers.
+static LOAD: AtomicUsize = AtomicUsize::new(0);
+
+/// One TTFT and the number of requests in flight when it started, itself included.
+#[derive(Clone, Copy)]
+struct Sample {
+    ttft: Duration,
+    load: usize,
+}
+
+async fn ttft(addr: SocketAddr) -> Sample {
+    let load = LOAD.fetch_add(1, Ordering::SeqCst) + 1;
     let started = Instant::now();
     let mut client = RawConn::connect(addr).await;
     client
@@ -33,36 +59,126 @@ async fn ttft(addr: SocketAddr) -> Duration {
     let head = client.read_head().await;
     assert!(head.starts_with("HTTP/1.1 200"), "{head}");
     assert_eq!(client.read_chunked_at_least(FIRST.len()).await, FIRST);
-    let elapsed = started.elapsed();
+    let ttft = started.elapsed();
     let _ = client.read_chunked_body().await;
-    elapsed
+    LOAD.fetch_sub(1, Ordering::SeqCst);
+    Sample { ttft, load }
 }
 
-async fn round(addr: SocketAddr, samples: &mut Vec<Duration>) {
-    let tasks: Vec<_> = (0..IN_FLIGHT).map(|_| tokio::spawn(ttft(addr))).collect();
-    for task in tasks {
-        samples.push(task.await.unwrap());
+#[derive(Clone, Copy)]
+struct Pair {
+    direct: Sample,
+    proxied: Sample,
+}
+
+/// Runs warm-up, measured and cool-down pairs (`fake` against `proxy`), `PAIRS_IN_FLIGHT` at a time, and
+/// returns the measured ones. Pair numbers come from one shared counter, so the phases follow each other
+/// without the load draining in between.
+async fn paired(fake: SocketAddr, proxy: SocketAddr) -> Vec<Pair> {
+    let next = Arc::new(AtomicUsize::new(0));
+    let measured = WARMUP_PAIRS..WARMUP_PAIRS + PAIRS;
+    let total = measured.end + COOLDOWN_PAIRS;
+    let workers: Vec<_> = (0..PAIRS_IN_FLIGHT)
+        .map(|_| {
+            let (next, measured) = (next.clone(), measured.clone());
+            tokio::spawn(async move {
+                let mut pairs = Vec::new();
+                loop {
+                    let n = next.fetch_add(1, Ordering::SeqCst);
+                    if n >= total {
+                        return pairs;
+                    }
+                    let (direct, proxied) = if n % 2 == 0 {
+                        let direct = tokio::spawn(ttft(fake));
+                        (direct, tokio::spawn(ttft(proxy)))
+                    } else {
+                        let proxied = tokio::spawn(ttft(proxy));
+                        (tokio::spawn(ttft(fake)), proxied)
+                    };
+                    let pair = Pair {
+                        direct: direct.await.unwrap(),
+                        proxied: proxied.await.unwrap(),
+                    };
+                    if measured.contains(&n) {
+                        pairs.push(pair);
+                    }
+                }
+            })
+        })
+        .collect();
+    let mut pairs = Vec::with_capacity(PAIRS);
+    for worker in workers {
+        pairs.extend(worker.await.unwrap());
     }
+    assert_eq!(pairs.len(), PAIRS);
+    pairs
 }
 
-fn percentile(sorted: &[Duration], p: f64) -> Duration {
+fn nanos(d: Duration) -> i64 {
+    i64::try_from(d.as_nanos()).unwrap()
+}
+
+fn sorted(values: impl Iterator<Item = i64>) -> Vec<i64> {
+    let mut values: Vec<i64> = values.collect();
+    values.sort_unstable();
+    values
+}
+
+/// Nearest-rank percentile of an ascending slice.
+fn percentile(sorted: &[i64], p: f64) -> i64 {
     let rank = ((p / 100.0) * sorted.len() as f64).ceil() as usize;
     sorted[rank.clamp(1, sorted.len()) - 1]
 }
 
-fn ms(d: Duration) -> f64 {
-    (d.as_secs_f64() * 1e6).round() / 1e3
+fn ms(ns: i64) -> f64 {
+    (ns as f64 / 1e3).round() / 1e3
 }
 
-fn summary(samples: &mut [Duration]) -> serde_json::Value {
-    samples.sort();
+fn summary(sorted: &[i64]) -> Value {
     json!({
-        "n": samples.len(),
-        "p50_ms": ms(percentile(samples, 50.0)),
-        "p95_ms": ms(percentile(samples, 95.0)),
-        "p99_ms": ms(percentile(samples, 99.0)),
-        "max_ms": ms(*samples.last().unwrap()),
+        "n": sorted.len(),
+        "min_ms": ms(sorted[0]),
+        "p50_ms": ms(percentile(sorted, 50.0)),
+        "p95_ms": ms(percentile(sorted, 95.0)),
+        "p99_ms": ms(percentile(sorted, 99.0)),
+        "max_ms": ms(sorted[sorted.len() - 1]),
     })
+}
+
+/// Per-pair overhead (proxy − direct, signed) of one paired run.
+struct Overhead {
+    p50: i64,
+    p95: i64,
+    report: Value,
+}
+
+impl Overhead {
+    fn of(pairs: &[Pair]) -> Self {
+        let direct = sorted(pairs.iter().map(|p| nanos(p.direct.ttft)));
+        let proxied = sorted(pairs.iter().map(|p| nanos(p.proxied.ttft)));
+        let overhead = sorted(
+            pairs
+                .iter()
+                .map(|p| nanos(p.proxied.ttft) - nanos(p.direct.ttft)),
+        );
+        let mean_load = |load: fn(&Pair) -> usize| {
+            let mean = pairs.iter().map(load).sum::<usize>() as f64 / pairs.len() as f64;
+            (mean * 100.0).round() / 100.0
+        };
+        Self {
+            p50: percentile(&overhead, 50.0),
+            p95: percentile(&overhead, 95.0),
+            report: json!({
+                "direct": summary(&direct),
+                "proxied": summary(&proxied),
+                "overhead": summary(&overhead),
+                "mean_in_flight": {
+                    "direct": mean_load(|p| p.direct.load),
+                    "proxied": mean_load(|p| p.proxied.load),
+                },
+            }),
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -80,48 +196,38 @@ async fn k2_ttft_overhead_p95_is_within_5_ms() {
     .await;
     let proxy = Proxy::to(fake.addr).await;
     let root = tempfile::tempdir().unwrap();
-    let recording = Proxy::with_executor(
-        LegacyExecutor::new(
-            LegacyUpstream::new(fake.addr).with_retry(FAST_RETRY),
-            LimitResponse::default(),
-        )
-        .with_recorder(Recorder::open(root.path().join("captures")).unwrap()),
+    let recording = Proxy::recording(
+        fake.addr,
+        Recorder::open(root.path().join("captures")).unwrap(),
     )
     .await;
 
-    // Warm-up: first connections pay for lazy initialisation on both paths.
-    for addr in [fake.addr, proxy.addr, recording.addr] {
-        round(addr, &mut Vec::new()).await;
-    }
-    let (mut direct, mut proxied, mut recorded) = (Vec::new(), Vec::new(), Vec::new());
-    for _ in 0..ROUNDS {
-        round(fake.addr, &mut direct).await;
-        round(proxy.addr, &mut proxied).await;
-        round(recording.addr, &mut recorded).await;
-    }
-
-    let direct_s = summary(&mut direct);
-    let proxy_s = summary(&mut proxied);
-    let record_s = summary(&mut recorded);
-    let overhead = percentile(&proxied, 95.0).saturating_sub(percentile(&direct, 95.0));
-    let overhead_rec = percentile(&recorded, 95.0).saturating_sub(percentile(&direct, 95.0));
-    let overhead_p50 = percentile(&proxied, 50.0).saturating_sub(percentile(&direct, 50.0));
+    let legacy = Overhead::of(&paired(fake.addr, proxy.addr).await);
+    let recorded = Overhead::of(&paired(fake.addr, recording.addr).await);
+    let gate = nanos(GATE);
     let report = json!({
-        "gate": "K2", "tick_ms": TICK.as_millis() as u64, "in_flight": IN_FLIGHT,
+        "gate": "K2", "method": "paired", "tick_ms": TICK.as_millis() as u64, "in_flight": IN_FLIGHT,
+        "pairs_in_flight": PAIRS_IN_FLIGHT, "warmup_pairs": WARMUP_PAIRS, "pairs": PAIRS,
+        "cooldown_pairs": COOLDOWN_PAIRS,
         "profile": if cfg!(debug_assertions) { "dev" } else { "release" },
-        "direct": direct_s, "legacy": proxy_s, "legacy_recording": record_s,
-        "overhead_p95_ms": ms(overhead), "overhead_p50_ms": ms(overhead_p50),
-        "overhead_recording_p95_ms": ms(overhead_rec), "threshold_ms": ms(GATE),
+        "legacy": legacy.report, "legacy_recording": recorded.report,
+        "overhead_p95_ms": ms(legacy.p95), "overhead_p50_ms": ms(legacy.p50),
+        "overhead_recording_p95_ms": ms(recorded.p95), "overhead_recording_p50_ms": ms(recorded.p50),
+        "threshold_ms": ms(gate),
     });
     let out = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("k2.json");
     std::fs::write(&out, serde_json::to_string_pretty(&report).unwrap()).unwrap();
     eprintln!("K2 {}", serde_json::to_string(&report).unwrap());
     assert!(
-        overhead <= GATE,
-        "K2 failed: TTFT overhead p95 {overhead:?} > {GATE:?}"
+        legacy.p95 <= gate,
+        "K2 failed: p95 of per-pair TTFT overhead {} ms > {} ms",
+        ms(legacy.p95),
+        ms(gate)
     );
     assert!(
-        overhead_rec <= GATE,
-        "K2 failed with recording: TTFT overhead p95 {overhead_rec:?} > {GATE:?}"
+        recorded.p95 <= gate,
+        "K2 failed with recording: p95 of per-pair TTFT overhead {} ms > {} ms",
+        ms(recorded.p95),
+        ms(gate)
     );
 }
