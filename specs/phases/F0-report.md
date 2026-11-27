@@ -59,3 +59,46 @@ Ensayo `tw-sync sync run --dry-run` (909fb6f) del 2026-11-27 sobre las entradas 
 - Referencias: 36 en `config.yml`, 10 contra proveedores gestionados (8 resuelven, 2 ya no resolvían antes), 26 externas.
 - Fuentes: catálogo fusionado de 4385 modelos; models.dev +21 −9, omp-live:easycliproxy +34 −3, omp-live:dsh −1, el resto sin cambios.
 - `~/.omp/agent/models.yml`: mtime y sha256 iguales antes y después; `config.yml` y el repo de datos, intactos.
+
+### Traspaso del catálogo
+
+Pasa el sincronizado diario de `dev.blyzer.llm-tierbridge.sync` (llm-tierbridge) a `dev.tierwarden.sync`
+(`tw-sync`), con el mismo horario (06:00) y logs en `~/Library/Logs/tierwarden/`. Plantilla:
+`ops/launchd/dev.tierwarden.sync.plist`; script: `scripts/catalog-cutover.sh` (dry-run por defecto);
+pruebas: `scripts/test-cutover.sh` (HOME sintético, `launchctl` simulado, `tw-sync` real).
+
+**Pasos de `--apply`**, en orden:
+1. Copia `~/.omp/agent/models.yml` a `models.yml.pre-cutover-<UTC>-<pid>.bak` (0600) y anota su ruta en
+   `~/Library/Application Support/tierwarden/cutover-backup`.
+2. `launchctl bootout gui/<uid>/dev.blyzer.llm-tierbridge.sync` (si estaba cargado).
+3. En una copia TEMPORAL: `tw-sync sync apply --data-repo <repo> --models-yml <copia>` y
+   `tw-sync validate --before models.yml --after <copia> --config config.yml` (parsea, no desaparece
+   ningún proveedor, no hay menos modelos, las referencias de `modelRoles`/`fallbackChains` que resolvían
+   siguen resolviendo).
+4. Solo si valida: escribe el archivo vivo (atómico, conserva el modo), el wrapper
+   `~/Library/Application Support/tierwarden/sync-launchd.sh` y el plist, y `launchctl bootstrap` del nuevo job.
+5. Cualquier fallo (apply, validación, YAML, lint del plist, carga del job): restaura la copia, descarga el
+   job nuevo si llegó a cargarse, recarga el de llm-tierbridge y sale con código distinto de cero y el motivo.
+
+**Qué se reutiliza.** `tw-sync` usa el mismo repo de datos que tierbridge, leído del `--data-repo` del
+wrapper viejo (`~/repositories/llm-tierbridge-data`: `sync-state.json` v1, `overrides/omp.yml`, remoto
+`origin`), y la misma caché (`TW_CACHE_DIR=~/.cache/llm-tierbridge`, misma estructura `raw/`, `latest.json`).
+No hay migración: los marcadores del bloque gestionado (`tierbridge-managed modelOverrides`) y las copias
+`models.yml.tierbridge-*.bak` son los mismos. El wrapper nuevo copia el `PATH` y las variables `load_keychain`
+del viejo y busca cada secreto en el servicio `tierwarden` y, si no está, en `llm-tierbridge`: no hace falta
+crear entradas nuevas en el Keychain. Binario: `$TW_SYNC_BIN`, si no `~/.local/bin/tw-sync`, si no
+`target/release/tw-sync`.
+
+**Cómo revertir.** `scripts/catalog-cutover.sh --revert`: descarga `dev.tierwarden.sync`, borra su plist de
+`~/Library/LaunchAgents`, restaura la copia anotada (o la `pre-cutover` más reciente) y recarga
+`dev.blyzer.llm-tierbridge.sync`. El wrapper y los logs de tierwarden se quedan.
+
+**Pruebas** (`scripts/test-cutover.sh`, 42/42): dry-run sin escrituras ni llamadas a `launchctl`; éxito;
+`--revert`; fallo forzado de validación (los overrides nuevos quitan un modelo que usa `config.yml`: archivo
+intacto, job viejo recargado, sin plist nuevo); fallo al cargar el job nuevo después de escribir el archivo
+(se revierte); rechazo sin `tw-sync`; shellcheck limpio; sha256 del `models.yml` real y `launchctl list` de
+tierbridge sin cambios.
+
+**Riesgos.** `sync apply` hace `git pull --ff-only` del repo de datos real (red, y falla si hay cambios sin
+commit); el job nuevo ejecuta `sync run`, que empuja ramas y abre PRs en el mismo repo que el job viejo:
+no deben correr los dos a la vez. `--apply` no se ha ejecutado contra el HOME real.
