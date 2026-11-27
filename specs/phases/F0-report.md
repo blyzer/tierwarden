@@ -15,7 +15,7 @@ Estado: construido y probado; **no está en vivo**. omp sigue apuntando a CPA en
 | Puerta | Resultado | Umbral |
 |---|---|---|
 | K0 byte a byte | 13 goldens HTTP/SSE y 22 sesiones WS idénticas en ambos sentidos; 1 intento por sesión; 0 credenciales en las capturas | idéntico; ≥20 sesiones WS |
-| K2 TTFT extra p95 | **no pasa** (0/5 ejecuciones release): 5,8–7,2 ms (p50 0,8–1,2; p99 9,3–12,2); con grabación 7,1–10,0 ms (p50 0,7–1,2; p99 10,3–17,8); ruido directo contra directo 2,3–3,2 ms; CPU del proxy 618–768 µs por petición (con grabación 1,5–1,9 ms) | ≤5 ms |
+| K2 TTFT extra p95 | **pasa sin grabación** (10/10 ejecuciones release, con pool a CPA y clientes con conexión persistente como omp): 1,8–3,0 ms (p50 0,16–0,42); con grabación 3,1–5,8 ms, falla 3/10; ruido directo contra directo 0,9–1,4 ms. Antes del pool: 5,8–7,2 ms, 0/5 (el 61 % de la CPU del proxy era abrir y cerrar conexiones TCP) | ≤5 ms |
 | U7 límite | `503`/`429` con `Retry-After`; con `--inject-limit`, ≤2 ms sin contactar CPA | `Retry-After` real |
 | Reinicio | tras SIGKILL, el proceso relanzado sirve en 30–40 ms; puerto ocupado ⇒ sale con 1 | reinicio automático |
 | Vuelta atrás | 0,54–0,95 s (sobre un `models.yml` sintético) | ≤60 s |
@@ -33,8 +33,8 @@ Medición en vivo de solo lectura (`scripts/live-gates.sh --run`): CPA `/healthz
 
 ## Riesgos abiertos
 
-- K2 no pasa con 8 en vuelo reales: el extra mediano es ≤1 ms, pero la cola (p95 6–7 ms, p99 11–13 ms) supera el umbral, y más con grabación. Falta la causa raíz.
-- K2 se midió en release en una máquina cargada; falta repetirlo en una máquina tranquila y en vivo.
+- K2 con grabación (`--record`) queda en el límite (falla 3 de 10). La grabación es opcional: F0 pasa a vivo sin ella, y se activa solo en ventanas cortas para capturar el corpus.
+- K2 se midió con un upstream falso en una máquina con carga 6–13; falta confirmarlo en vivo.
 - El reinicio se probó relanzando el binario, no con launchd real.
 - tierwarden pasa a ser punto único para omp hasta la vuelta atrás; mitigado con KeepAlive y `rollback.sh`.
 
