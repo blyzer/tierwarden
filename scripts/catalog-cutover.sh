@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # Hand the daily catalog sync from llm-tierbridge (dev.blyzer.llm-tierbridge.sync) to tierwarden
 # (dev.tierwarden.sync). Default is --dry-run: print the plan, touch nothing.
-#   --apply   back up models.yml; unload the old job; `tw-sync sync apply` into a TEMP copy and
-#             `tw-sync validate` it; only if valid write the live file and load the new job.
-#             Any failure restores the backup and reloads the old job, then exits non-zero.
-#   --revert  unload the new job (and remove its plist), restore the latest pre-cutover backup,
-#             reload the old job.
+#   --apply   check the data repo is a clean, reachable clone; build tw-sync (release) into dist/;
+#             back up models.yml; install tw-sync into ~/.local/bin; unload the old job;
+#             `tw-sync sync apply` into a TEMP copy and `tw-sync validate` it; only if valid write the
+#             live file and load the new job. Any failure after the checks restores the backup,
+#             removes the installed binary (or puts the previous one back) and reloads the old job.
+#   --revert  unload the new job; remove its plist, its wrapper and the tw-sync binary --apply
+#             installed; restore the latest pre-cutover backup; reload the old job. Logs stay.
 # tw-sync reuses llm-tierbridge's data repo (read from the old job's wrapper) and its cache dir
 # (TW_CACHE_DIR=~/.cache/llm-tierbridge): same sync-state.json v1, same managed-block markers.
 # Every path is overridable so scripts/test-cutover.sh can run against a synthetic HOME:
-#   HOME, TW_LAUNCH_AGENTS, LAUNCHCTL, TW_UID, TW_SYNC_BIN, TW_MODELS, TW_OMP_CONFIG,
-#   TW_DATA_REPO, TW_CACHE_DIR, TW_TOOLS_DIR, TW_OLD_WRAPPER, PLUTIL.
+#   HOME, TW_LAUNCH_AGENTS, LAUNCHCTL, TW_UID, CARGO, TW_SYNC_SRC (skip the build), TW_DIST_DIR,
+#   TW_INSTALL_DIR, TW_MODELS, TW_OMP_CONFIG, TW_DATA_REPO, TW_CACHE_DIR, TW_TOOLS_DIR,
+#   TW_OLD_WRAPPER, PLUTIL.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/.." && pwd)"
@@ -46,6 +49,7 @@ home="${HOME:?HOME unset}"
 agents="${TW_LAUNCH_AGENTS:-$home/Library/LaunchAgents}"
 launchctl_cmd="${LAUNCHCTL:-launchctl}"
 plutil_cmd="${PLUTIL:-plutil}"
+cargo_cmd="${CARGO:-cargo}"
 domain="gui/${TW_UID:-$(id -u)}"
 models="${TW_MODELS:-$(default_models_file)}"
 omp_config="${TW_OMP_CONFIG:-$(dirname "$models")/config.yml}"
@@ -54,17 +58,13 @@ new_plist="$agents/$new_label.plist"
 old_wrapper="${TW_OLD_WRAPPER:-$home/Library/Application Support/llm-tierbridge/sync-launchd.sh}"
 support="$home/Library/Application Support/tierwarden"
 new_wrapper="$support/sync-launchd.sh"
-marker="$support/cutover-backup"
+state_file="$support/cutover-state"
 logs="$home/Library/Logs/tierwarden"
 cache_dir="${TW_CACHE_DIR:-$home/.cache/llm-tierbridge}"
 tools_dir="${TW_TOOLS_DIR:-$repo/tools}"
-if [ -n "${TW_SYNC_BIN:-}" ]; then
-  tw_sync="$TW_SYNC_BIN"
-elif [ -x "$home/.local/bin/tw-sync" ]; then
-  tw_sync="$home/.local/bin/tw-sync"
-else
-  tw_sync="$repo/target/release/tw-sync"
-fi
+dist_dir="${TW_DIST_DIR:-$repo/dist}"
+install_dir="${TW_INSTALL_DIR:-$home/.local/bin}"
+tw_sync="$install_dir/tw-sync"
 
 # The data repo the old job syncs: its wrapper ends in `exec tierbridge sync run --data-repo '...'`.
 old_wrapper_arg() {
@@ -75,6 +75,7 @@ data_repo="${TW_DATA_REPO:-$(old_wrapper_arg --data-repo)}"
 
 lc() { "$launchctl_cmd" "$@"; }
 loaded() { lc print "$domain/$1" >/dev/null 2>&1; }
+state_get() { [ -f "$state_file" ] && sed -n "s/^$1=//p" "$state_file" | tail -n 1; true; }
 
 render_plist() { sed -e "s#__HOME__#$home#g" "$template"; }
 
@@ -113,50 +114,76 @@ write_atomic() {
   mv -f "$tmp" "$2"
 }
 
+# uninstall_bin INSTALLED PREVIOUS: remove the binary --apply installed, or put PREVIOUS back.
+uninstall_bin() {
+  [ -n "$1" ] || return 0
+  if [ -n "$2" ] && [ -f "$2" ]; then mv -f "$2" "$1"; note "restored previous $1"
+  elif [ -e "$1" ]; then rm -f "$1"; note "removed $1"; fi
+}
+
 preflight() {
   [ -f "$template" ] || die "missing template: $template"
   [ -f "$models" ] || die "missing $models"
-  [ -x "$tw_sync" ] || die "$tw_sync is not executable (cargo build --release -p tw-sync, or set TW_SYNC_BIN)"
   [ -n "$data_repo" ] || die "no data repo: $old_wrapper has no --data-repo and TW_DATA_REPO is unset"
   [ -f "$data_repo/sync-state.json" ] || die "$data_repo is not a data repo (no sync-state.json)"
   [ -f "$old_plist" ] || die "missing $old_plist: nothing to cut over from"
+  local dirty
+  dirty="$(git -C "$data_repo" status --porcelain 2>/dev/null)" || die "$data_repo: git status failed"
+  [ -z "$dirty" ] || die "$data_repo has uncommitted changes; commit or stash them first"
+  git -C "$data_repo" remote get-url origin >/dev/null 2>&1 || die "$data_repo has no origin remote"
+  GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=15}" \
+    git -C "$data_repo" ls-remote --quiet origin HEAD >/dev/null 2>&1 \
+    || die "$data_repo: origin is not reachable (git ls-remote failed)"
 }
 
 if [ "$mode" = dry-run ]; then
   note "dry-run: plan for --apply (nothing is written or run):"
-  note "  1. back up $models -> $models.pre-cutover-<UTC>.bak (path recorded in $marker)"
-  note "  2. $launchctl_cmd bootout $domain/$old_label"
-  note "  3. $tw_sync sync apply --data-repo $data_repo --models-yml <TEMP copy>"
+  note "  0. check $data_repo: git status --porcelain empty, git ls-remote origin ok"
+  note "  1. ${TW_SYNC_SRC:+use $TW_SYNC_SRC (TW_SYNC_SRC) instead of }$cargo_cmd build --release -p tw-sync; copy to $dist_dir/tw-sync"
+  note "  2. back up $models -> $models.pre-cutover-<UTC>.bak; install $tw_sync (previous one kept aside); state in $state_file"
+  note "  3. $launchctl_cmd bootout $domain/$old_label"
+  note "  4. $tw_sync sync apply --data-repo $data_repo --models-yml <TEMP copy>"
   note "     $tw_sync validate --before $models --after <TEMP copy>$([ -f "$omp_config" ] && printf ' --config %s' "$omp_config")"
-  note "  4. if valid: write $models; write $new_wrapper and $new_plist; $launchctl_cmd bootstrap $domain $new_plist"
-  note "  on failure: restore the backup, $launchctl_cmd bootstrap $domain $old_plist, exit non-zero"
+  note "  5. if valid: write $models; write $new_wrapper and $new_plist; $launchctl_cmd bootstrap $domain $new_plist"
+  note "  on failure after 0-1: restore the backup, remove $tw_sync, $launchctl_cmd bootstrap $domain $old_plist, exit non-zero"
   note "data repo: ${data_repo:-<unknown>} (from ${TW_DATA_REPO:+TW_DATA_REPO}${TW_DATA_REPO:-$old_wrapper}); cache: $cache_dir"
-  note "--revert: bootout $new_label, remove $new_plist, restore the latest pre-cutover backup, bootstrap $old_label"
-  [ -x "$tw_sync" ] || note "warning: $tw_sync is not executable yet"
+  note "--revert: bootout $new_label; remove $new_plist, $new_wrapper and the installed $tw_sync; restore the latest pre-cutover backup; bootstrap $old_label"
   [ -f "$old_plist" ] || note "warning: $old_plist is missing"
   exit 0
 fi
 
 if [ "$mode" = revert ]; then
-  backup=""
-  [ -f "$marker" ] && backup="$(cat "$marker")"
+  backup="$(state_get backup)"
   if [ -z "$backup" ] || [ ! -f "$backup" ]; then
     backup="$(find "$(dirname "$models")" -maxdepth 1 -name "$(basename "$models").pre-cutover-*.bak" | sort | tail -n 1)"
   fi
   [ -n "$backup" ] && [ -f "$backup" ] || die "no pre-cutover backup of $models found"
   if loaded "$new_label"; then lc bootout "$domain/$new_label" || die "could not unload $new_label"; fi
-  rm -f "$new_plist"
+  rm -f "$new_plist" "$new_wrapper"
+  uninstall_bin "$(state_get bin)" "$(state_get bin_prev)"
   mode_bits="$(stat -f '%Lp' "$models" 2>/dev/null || echo 600)"
   write_atomic "$backup" "$models" "$mode_bits"
   note "restored $models from $backup"
   [ -f "$old_plist" ] || die "missing $old_plist: cannot reload $old_label"
   if ! loaded "$old_label"; then lc bootstrap "$domain" "$old_plist" || die "could not load $old_label"; fi
-  note "reverted: $old_label loaded, $new_label unloaded and removed"
+  rm -f "$state_file"
+  note "reverted: $old_label loaded; $new_label unloaded, its plist, wrapper and tw-sync removed (logs kept)"
   exit 0
 fi
 
-# --- apply -------------------------------------------------------------------
+# --- apply: checks and build, nothing live touched yet ------------------------
 preflight
+if [ -n "${TW_SYNC_SRC:-}" ]; then
+  src="$TW_SYNC_SRC"
+else
+  (cd "$repo" && "$cargo_cmd" build --release -p tw-sync) >&2 || die "cargo build --release -p tw-sync failed"
+  src="$repo/target/release/tw-sync"
+fi
+[ -x "$src" ] || die "$src is not an executable tw-sync"
+mkdir -p "$dist_dir"
+write_atomic "$src" "$dist_dir/tw-sync" 755
+note "built $dist_dir/tw-sync"
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/tw-cutover.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 mode_bits="$(stat -f '%Lp' "$models")"
@@ -164,28 +191,40 @@ ts="$(date -u +%Y%m%dT%H%M%SZ)"
 backup="$models.pre-cutover-$ts-$$.bak"
 cp "$models" "$backup"
 chmod 600 "$backup"
-mkdir -p "$support"
-printf '%s\n' "$backup" > "$marker"
 note "backed up $models -> $backup"
 
 old_was_loaded=0
 loaded "$old_label" && old_was_loaded=1
 new_loaded=0
+bin_prev=""
+installed=""
 
 fail() {
   local reason="$*"
   trap - ERR
   note "cutover failed: $reason; rolling back"
   if [ "$new_loaded" -eq 1 ] || loaded "$new_label"; then lc bootout "$domain/$new_label" >/dev/null 2>&1 || true; fi
-  rm -f "$new_plist"
+  rm -f "$new_plist" "$new_wrapper"
+  uninstall_bin "$installed" "$bin_prev"
   cmp -s "$backup" "$models" || write_atomic "$backup" "$models" "$mode_bits"
   note "restored $models from $backup"
+  rm -f "$state_file"
   if [ "$old_was_loaded" -eq 1 ] && ! loaded "$old_label"; then
     lc bootstrap "$domain" "$old_plist" || note "warning: could not reload $old_label; run: launchctl bootstrap $domain $old_plist"
   fi
   die "$reason"
 }
 trap 'fail "unexpected error at line $LINENO"' ERR
+
+mkdir -p "$support" "$install_dir"
+if [ -e "$tw_sync" ]; then
+  bin_prev="$tw_sync.pre-cutover-$ts-$$"
+  cp -p "$tw_sync" "$bin_prev"
+fi
+installed="$tw_sync"
+write_atomic "$dist_dir/tw-sync" "$tw_sync" 755
+printf 'backup=%s\nbin=%s\nbin_prev=%s\n' "$backup" "$installed" "$bin_prev" > "$state_file"
+note "installed $tw_sync"
 
 if [ "$old_was_loaded" -eq 1 ]; then
   lc bootout "$domain/$old_label" || fail "could not unload $old_label"

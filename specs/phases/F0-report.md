@@ -68,8 +68,12 @@ Pasa el sincronizado diario de `dev.blyzer.llm-tierbridge.sync` (llm-tierbridge)
 pruebas: `scripts/test-cutover.sh` (HOME sintético, `launchctl` simulado, `tw-sync` real).
 
 **Pasos de `--apply`**, en orden:
-1. Copia `~/.omp/agent/models.yml` a `models.yml.pre-cutover-<UTC>-<pid>.bak` (0600) y anota su ruta en
-   `~/Library/Application Support/tierwarden/cutover-backup`.
+0. Comprobaciones sin tocar nada: el repo de datos es un clon limpio (`git status --porcelain` vacío) y su
+   `origin` responde (`git ls-remote`); `cargo build --release -p tw-sync` y copia a `dist/tw-sync`. Si algo
+   falla aquí, sale sin copia, sin binario instalado y con el job viejo cargado.
+1. Copia `~/.omp/agent/models.yml` a `models.yml.pre-cutover-<UTC>-<pid>.bak` (0600); instala `dist/tw-sync`
+   en `~/.local/bin/tw-sync` (`TW_INSTALL_DIR`; uno previo se aparta) y anota copia y binario en
+   `~/Library/Application Support/tierwarden/cutover-state`.
 2. `launchctl bootout gui/<uid>/dev.blyzer.llm-tierbridge.sync` (si estaba cargado).
 3. En una copia TEMPORAL: `tw-sync sync apply --data-repo <repo> --models-yml <copia>` y
    `tw-sync validate --before models.yml --after <copia> --config config.yml` (parsea, no desaparece
@@ -77,8 +81,9 @@ pruebas: `scripts/test-cutover.sh` (HOME sintético, `launchctl` simulado, `tw-s
    siguen resolviendo).
 4. Solo si valida: escribe el archivo vivo (atómico, conserva el modo), el wrapper
    `~/Library/Application Support/tierwarden/sync-launchd.sh` y el plist, y `launchctl bootstrap` del nuevo job.
-5. Cualquier fallo (apply, validación, YAML, lint del plist, carga del job): restaura la copia, descarga el
-   job nuevo si llegó a cargarse, recarga el de llm-tierbridge y sale con código distinto de cero y el motivo.
+5. Cualquier fallo desde el paso 1 (apply, validación, YAML, lint del plist, carga del job): restaura la copia,
+   quita el binario instalado (o devuelve el previo), el wrapper y el plist, descarga el job nuevo si llegó a
+   cargarse, recarga el de llm-tierbridge y sale con código distinto de cero y el motivo.
 
 **Qué se reutiliza.** `tw-sync` usa el mismo repo de datos que tierbridge, leído del `--data-repo` del
 wrapper viejo (`~/repositories/llm-tierbridge-data`: `sync-state.json` v1, `overrides/omp.yml`, remoto
@@ -86,19 +91,18 @@ wrapper viejo (`~/repositories/llm-tierbridge-data`: `sync-state.json` v1, `over
 No hay migración: los marcadores del bloque gestionado (`tierbridge-managed modelOverrides`) y las copias
 `models.yml.tierbridge-*.bak` son los mismos. El wrapper nuevo copia el `PATH` y las variables `load_keychain`
 del viejo y busca cada secreto en el servicio `tierwarden` y, si no está, en `llm-tierbridge`: no hace falta
-crear entradas nuevas en el Keychain. Binario: `$TW_SYNC_BIN`, si no `~/.local/bin/tw-sync`, si no
-`target/release/tw-sync`.
+crear entradas nuevas en el Keychain. Binario: el que instala `--apply` en `~/.local/bin/tw-sync`.
 
 **Cómo revertir.** `scripts/catalog-cutover.sh --revert`: descarga `dev.tierwarden.sync`, borra su plist de
-`~/Library/LaunchAgents`, restaura la copia anotada (o la `pre-cutover` más reciente) y recarga
-`dev.blyzer.llm-tierbridge.sync`. El wrapper y los logs de tierwarden se quedan.
+`~/Library/LaunchAgents`, su wrapper y el `tw-sync` que instaló `--apply` (o devuelve el previo), restaura la
+copia anotada (o la `pre-cutover` más reciente) y recarga `dev.blyzer.llm-tierbridge.sync`. Los logs se quedan.
 
-**Pruebas** (`scripts/test-cutover.sh`, 42/42): dry-run sin escrituras ni llamadas a `launchctl`; éxito;
-`--revert`; fallo forzado de validación (los overrides nuevos quitan un modelo que usa `config.yml`: archivo
-intacto, job viejo recargado, sin plist nuevo); fallo al cargar el job nuevo después de escribir el archivo
-(se revierte); rechazo sin `tw-sync`; shellcheck limpio; sha256 del `models.yml` real y `launchctl list` de
-tierbridge sin cambios.
+**Pruebas** (`scripts/test-cutover.sh`, 62/62; `cargo` simulado, `tw-sync` release real, repo de datos clonado de
+un `origin` local): dry-run sin escrituras, compilación ni llamadas a `launchctl`; éxito (compila, `dist/`,
+instala, wrapper apunta al binario instalado); `--revert` (quita plist, wrapper y binario, conserva logs); fallo
+forzado de validación; fallo al cargar el job nuevo con un `tw-sync` previo (se devuelve); abortos sin tocar
+nada por compilación fallida, repo sucio y `origin` inalcanzable; shellcheck limpio; sha256 del `models.yml`
+real y `launchctl list` de tierbridge sin cambios.
 
-**Riesgos.** `sync apply` hace `git pull --ff-only` del repo de datos real (red, y falla si hay cambios sin
-commit); el job nuevo ejecuta `sync run`, que empuja ramas y abre PRs en el mismo repo que el job viejo:
+**Riesgos.** El job nuevo ejecuta `sync run`, que empuja ramas y abre PRs en el mismo repo que el job viejo:
 no deben correr los dos a la vez. `--apply` no se ha ejecutado contra el HOME real.
