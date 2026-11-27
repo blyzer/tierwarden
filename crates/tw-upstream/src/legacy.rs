@@ -1,24 +1,30 @@
 //! The `Legacy` connection to CPA.
 //!
-//! One raw hyper HTTP/1 client connection per request (D05 §5 P1): no pool, no parsing of bodies, upgrades
-//! enabled so a WebSocket socket can be tunneled byte for byte by the caller. Header case is preserved in
-//! both directions so what CPA writes is what the client reads.
+//! Raw hyper HTTP/1 client connections (D05 §5 P1): no parsing of bodies, upgrades enabled so a WebSocket
+//! socket can be tunneled byte for byte by the caller. Header case is preserved in both directions so what
+//! CPA writes is what the client reads. A plain HTTP exchange hands its connection back to a small idle pool
+//! once CPA's response has been read to the end and did not say `Connection: close` (at most [`LegacyUpstream::MAX_IDLE`] connections, each idle
+//! at most [`LegacyUpstream::IDLE_TIMEOUT`]); upgrades never use or join the pool.
 //!
 //! Retry contract (class L, D05 §5 P6 and §9.2): CPA's responses are never retried (CPA already retries
 //! 3 times). Only an attempt that ended **before the request was sent** (connection refused, connect
 //! failure, connection closed before hyper dispatched the request) is retried, every
 //! [`ConnectRetry::interval`], and no attempt starts later than [`ConnectRetry::budget`] after the
 //! first one. When the budget runs out the caller gets [`SendError::Unavailable`] and answers with the
-//! limit response of D01 (`503`/`429` with `Retry-After`).
+//! limit response of D01 (`503`/`429` with `Retry-After`). An idle connection that CPA closed before the
+//! request went out is dropped and the request moves to the next one, or to a new connection, at once.
 
+use std::any::Any;
 use std::error::Error as StdError;
+use std::fmt;
 use std::io;
 use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use http::{Request, Response};
 use hyper::body::{Body, Incoming};
-use hyper::client::conn::http1;
+use hyper::client::conn::http1::{self, SendRequest};
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpStream;
 use tokio::time::{Instant, sleep, timeout};
@@ -81,6 +87,19 @@ pub struct LegacyUpstream {
     addr: SocketAddr,
     retry: ConnectRetry,
     connect_timeout: Duration,
+    idle: Arc<Idle>,
+}
+
+/// Idle keep-alive connections, newest last. Senders are stored type-erased because `send` is generic over
+/// the request body; one upstream only ever sees one body type, and a mismatch is simply dropped.
+#[derive(Default)]
+struct Idle(Mutex<Vec<(Instant, Box<dyn Any + Send>)>>);
+
+impl fmt::Debug for Idle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let idle = self.0.lock().map_or(0, |idle| idle.len());
+        f.debug_struct("Idle").field("connections", &idle).finish()
+    }
 }
 
 /// Result of one attempt; `NotSent` hands the untouched request back for the next attempt (boxed: it is the
@@ -93,6 +112,10 @@ enum Attempt<B> {
 impl LegacyUpstream {
     /// TCP connect deadline of one attempt (D05 §5 P6: «conexión 10 s»).
     pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+    /// Idle connections kept for reuse (peak of 7-8 requests in flight, D05 blanco).
+    pub const MAX_IDLE: usize = 16;
+    /// An idle connection older than this is closed instead of reused.
+    pub const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
     /// Client of the CPA listening on `addr`, with the default retry and connect timeout.
     pub fn new(addr: SocketAddr) -> Self {
@@ -100,6 +123,7 @@ impl LegacyUpstream {
             addr,
             retry: ConnectRetry::default(),
             connect_timeout: Self::DEFAULT_CONNECT_TIMEOUT,
+            idle: Arc::default(),
         }
     }
 
@@ -164,12 +188,25 @@ impl LegacyUpstream {
         }
     }
 
-    async fn attempt<B>(&self, req: Request<B>) -> Result<Response<Incoming>, Attempt<B>>
+    async fn attempt<B>(&self, mut req: Request<B>) -> Result<Response<Incoming>, Attempt<B>>
     where
         B: Body + Send + 'static,
         B::Data: Send,
         B::Error: Into<Box<dyn StdError + Send + Sync>>,
     {
+        let upgrade = req.headers().contains_key(http::header::UPGRADE);
+        if !upgrade {
+            while let Some(sender) = self.take_idle::<B>() {
+                match self.exchange(sender, req, false).await {
+                    // CPA closed it while idle and saw nothing: next idle connection, or a new one.
+                    Err(Attempt::NotSent(back, cause)) => {
+                        debug!(%cause, "idle legacy upstream connection was closed; not reused");
+                        req = *back;
+                    }
+                    done => return done,
+                }
+            }
+        }
         let stream = match timeout(self.connect_timeout, TcpStream::connect(self.addr)).await {
             Ok(Ok(stream)) => stream,
             Ok(Err(error)) => return Err(Attempt::NotSent(Box::new(req), NotSent::Connect(error))),
@@ -188,7 +225,7 @@ impl LegacyUpstream {
             .preserve_header_case(true)
             .handshake(TokioIo::new(stream))
             .await;
-        let (mut sender, connection) = match handshake {
+        let (sender, connection) = match handshake {
             Ok(pair) => pair,
             Err(error) => return Err(Attempt::NotSent(Box::new(req), NotSent::Closed(error))),
         };
@@ -197,11 +234,50 @@ impl LegacyUpstream {
                 debug!(%error, "legacy upstream connection ended with an error");
             }
         });
+        self.exchange(sender, req, upgrade).await
+    }
+
+    /// Sends `req` on `sender`; a plain HTTP exchange gives the connection back to the idle pool once its
+    /// response has been read to the end.
+    async fn exchange<B>(
+        &self,
+        mut sender: SendRequest<B>,
+        req: Request<B>,
+        upgrade: bool,
+    ) -> Result<Response<Incoming>, Attempt<B>>
+    where
+        B: Body + Send + 'static,
+        B::Data: Send,
+        B::Error: Into<Box<dyn StdError + Send + Sync>>,
+    {
         if let Err(error) = sender.ready().await {
             return Err(Attempt::NotSent(Box::new(req), NotSent::Closed(error)));
         }
         match sender.try_send_request(req).await {
-            Ok(response) => Ok(response),
+            Ok(response) => {
+                let closes = response
+                    .headers()
+                    .get_all(http::header::CONNECTION)
+                    .iter()
+                    .filter_map(|value| value.to_str().ok())
+                    .flat_map(|value| value.split(','))
+                    .any(|token| token.trim().eq_ignore_ascii_case("close"));
+                // Never pooled: upgrades, and connections CPA announced it will close.
+                if !upgrade && !closes && response.status() != http::StatusCode::SWITCHING_PROTOCOLS
+                {
+                    let idle = self.idle.clone();
+                    tokio::spawn(async move {
+                        // Ready again only after CPA's response was read to the end on a connection kept open.
+                        if sender.ready().await.is_ok() {
+                            let mut idle = idle.0.lock().unwrap_or_else(|e| e.into_inner());
+                            if idle.len() < Self::MAX_IDLE {
+                                idle.push((Instant::now(), Box::new(sender)));
+                            }
+                        }
+                    });
+                }
+                Ok(response)
+            }
             Err(mut error) => match error.take_message() {
                 Some(req) => Err(Attempt::NotSent(
                     Box::new(req),
@@ -210,5 +286,21 @@ impl LegacyUpstream {
                 None => Err(Attempt::Sent(error.into_error())),
             },
         }
+    }
+
+    /// The newest idle connection that is still open and young enough; older or closed ones are dropped.
+    fn take_idle<B: Send + 'static>(&self) -> Option<SendRequest<B>> {
+        let mut idle = self.idle.0.lock().unwrap_or_else(|e| e.into_inner());
+        while let Some((since, sender)) = idle.pop() {
+            if since.elapsed() > Self::IDLE_TIMEOUT {
+                continue;
+            }
+            if let Ok(sender) = sender.downcast::<SendRequest<B>>()
+                && sender.is_ready()
+            {
+                return Some(*sender);
+            }
+        }
+        None
     }
 }

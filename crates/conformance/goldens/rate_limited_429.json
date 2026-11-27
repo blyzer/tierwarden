@@ -2,7 +2,7 @@
   "expect_body": {
     "text": "{\"error\":{\"message\":\"quota exceeded\",\"type\":\"rate_limit_error\"}}"
   },
-  "expect_head": "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nRetry-After: 7\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nContent-Length: 64\r\n\r\n",
+  "expect_head": "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nRetry-After: 7\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nConnection: close\r\nContent-Length: 64\r\n\r\n",
   "kind": "http",
   "name": "rate_limited_429",
   "request": {
@@ -10,7 +10,7 @@
   },
   "response_pieces": [
     {
-      "text": "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nRetry-After: 7\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nContent-Length: 64\r\n\r\n"
+      "text": "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nRetry-After: 7\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nConnection: close\r\nContent-Length: 64\r\n\r\n"
     },
     {
       "text": "{\"error\":{\"message\":\"quota exceeded\",\"type\":\"rate_limit_error\"}}"

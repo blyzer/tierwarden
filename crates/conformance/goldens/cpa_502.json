@@ -2,7 +2,7 @@
   "expect_body": {
     "text": "{\"error\":{\"message\":\"unknown provider for model id-privado-01\",\"type\":\"server_error\"}}"
   },
-  "expect_head": "HTTP/1.1 502 Bad Gateway\r\nContent-Type: application/json; charset=utf-8\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nContent-Length: 86\r\n\r\n",
+  "expect_head": "HTTP/1.1 502 Bad Gateway\r\nContent-Type: application/json; charset=utf-8\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nConnection: close\r\nContent-Length: 86\r\n\r\n",
   "kind": "http",
   "name": "cpa_502",
   "request": {
@@ -10,7 +10,7 @@
   },
   "response_pieces": [
     {
-      "text": "HTTP/1.1 502 Bad Gateway\r\nContent-Type: application/json; charset=utf-8\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nContent-Length: 86\r\n\r\n"
+      "text": "HTTP/1.1 502 Bad Gateway\r\nContent-Type: application/json; charset=utf-8\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nConnection: close\r\nContent-Length: 86\r\n\r\n"
     },
     {
       "text": "{\"error\":{\"message\":\"unknown provider for model id-privado-01\",\"type\":\"server_error\"}}"

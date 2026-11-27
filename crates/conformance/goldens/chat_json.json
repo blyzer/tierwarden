@@ -2,7 +2,7 @@
   "expect_body": {
     "text": "{\"id\":\"chatcmpl-g\",\"object\":\"chat.completion\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]}"
   },
-  "expect_head": "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Request-Id: Req-GoLdEn-1\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nContent-Length: 106\r\n\r\n",
+  "expect_head": "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Request-Id: Req-GoLdEn-1\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nConnection: close\r\nContent-Length: 106\r\n\r\n",
   "kind": "http",
   "name": "chat_json",
   "request": {
@@ -10,7 +10,7 @@
   },
   "response_pieces": [
     {
-      "text": "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Request-Id: Req-GoLdEn-1\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nContent-Length: 106\r\n\r\n"
+      "text": "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Request-Id: Req-GoLdEn-1\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nConnection: close\r\nContent-Length: 106\r\n\r\n"
     },
     {
       "text": "{\"id\":\"chatcmpl-g\",\"object\":\"chat.completion\",\"choices\":[{\"message\":{\"role\":\"assistant\","

@@ -109,10 +109,14 @@ fn http(
 
     let body: Vec<u8> = pieces.concat();
     let mut head = format!("HTTP/1.1 {status}\r\n");
+    // The golden upstream closes after each response; Go's net/http then replaces `Connection` with `close`.
     for (key, value) in response_headers {
-        head.push_str(&format!("{key}: {value}\r\n"));
+        if !key.eq_ignore_ascii_case("connection") {
+            head.push_str(&format!("{key}: {value}\r\n"));
+        }
     }
     head.push_str(&format!("Date: {DATE}\r\n"));
+    head.push_str("Connection: close\r\n");
     let mut wire = Vec::new();
     match framing {
         Framing::Chunked => {

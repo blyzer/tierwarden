@@ -2,7 +2,7 @@
   "expect_body": {
     "text": "data: {\"id\":\"chatcmpl-g\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hola\"}}]}\n\ndata: {\"id\":\"chatcmpl-g\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\", \"}}]}\n\ndata: {\"id\":\"chatcmpl-g\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"¿qué\"}}]}\n\ndata: {\"id\":\"chatcmpl-g\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" tal?\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":4}}\n\ndata: [DONE]\n\n"
   },
-  "expect_head": "HTTP/1.1 200 OK\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\nContent-Type: text/event-stream\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nTransfer-Encoding: chunked\r\n\r\n",
+  "expect_head": "HTTP/1.1 200 OK\r\nCache-Control: no-cache\r\nContent-Type: text/event-stream\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n",
   "kind": "http",
   "name": "chat_stream",
   "request": {
@@ -10,7 +10,7 @@
   },
   "response_pieces": [
     {
-      "text": "HTTP/1.1 200 OK\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\nContent-Type: text/event-stream\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nTransfer-Encoding: chunked\r\n\r\n"
+      "text": "HTTP/1.1 200 OK\r\nCache-Control: no-cache\r\nContent-Type: text/event-stream\r\nDate: Fri, 27 Nov 2026 12:00:00 GMT\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n"
     },
     {
       "text": "6f\r\ndata: {\"id\":\"chatcmpl-g\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hola\"}}]}\n\n\r\n"
