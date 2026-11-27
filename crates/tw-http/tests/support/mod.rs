@@ -63,7 +63,9 @@ impl RawConn {
     }
 
     pub async fn connect(addr: SocketAddr) -> Self {
-        Self::new(TcpStream::connect(addr).await.unwrap())
+        let stream = TcpStream::connect(addr).await.unwrap();
+        stream.set_nodelay(true).unwrap();
+        Self::new(stream)
     }
 
     pub async fn write(&mut self, bytes: &[u8]) {
@@ -243,6 +245,8 @@ impl FakeUpstream {
                     return;
                 };
                 count.fetch_add(1, Ordering::SeqCst);
+                // Like CPA: Go sets TCP_NODELAY on every TCP connection by default.
+                stream.set_nodelay(true).unwrap();
                 let (script, record) = (script.clone(), record.clone());
                 tokio::spawn(async move {
                     let mut conn = RawConn::new(stream);

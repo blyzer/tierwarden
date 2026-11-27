@@ -15,10 +15,12 @@ Estado: construido y probado; **no está en vivo**. omp sigue apuntando a CPA en
 | Puerta | Resultado | Umbral |
 |---|---|---|
 | K0 byte a byte | 13 goldens HTTP/SSE y 22 sesiones WS idénticas en ambos sentidos; 1 intento por sesión; 0 credenciales en las capturas | idéntico; ≥20 sesiones WS |
-| K2 TTFT extra p95 | 1,9–2,9 ms; con grabación 4,4–4,6 ms (build de desarrollo, cota superior) | ≤5 ms |
+| K2 TTFT extra p95 | **no pasa** (0/5 ejecuciones release): 6,1–6,8 ms (p50 0,7–1,0; p99 10,8–13,3); con grabación 7,4–9,3 ms (p50 0,8–1,3; p99 10,6–14,6); ruido directo contra directo 2,4–3,0 ms | ≤5 ms |
 | U7 límite | `503`/`429` con `Retry-After`; con `--inject-limit`, ≤2 ms sin contactar CPA | `Retry-After` real |
 | Reinicio | tras SIGKILL, el proceso relanzado sirve en 30–40 ms; puerto ocupado ⇒ sale con 1 | reinicio automático |
 | Vuelta atrás | 0,54–0,95 s (sobre un `models.yml` sintético) | ≤60 s |
+
+K2 mide pares: una petición directa al upstream falso y otra por el proxy, lanzadas a la vez (cuál primero alterna de un par a otro), con 8 en vuelo escalonadas (media 7,9, muestreada cada ms) y 64 pares de calentamiento y 4 de enfriamiento descartados. La puerta es el p95 de las 1000 diferencias por par, no la resta de dos p95 medidos por separado. Con pares seguidos en vez de simultáneos, el ruido directo contra directo ya era de 7,8–11,8 ms p95 (build de desarrollo), por encima del umbral. Las cifras anteriores (1,9–2,9 ms; con grabación 4,4–4,6) restaban p95 en build de desarrollo; con ese método, el 2026-11-27 daba 6,3 ms (12,5 con grabación). TCP_NODELAY ya estaba en los sockets aceptados y de upstream del proxy; ponerlo también en el falso y en el cliente de prueba no cambió las cifras. Máquina cargada: load 6–13 en 10 núcleos.
 
 Medición en vivo de solo lectura (`scripts/live-gates.sh --run`): CPA `/healthz` correcto; tierwarden no estaba arrancado. Conteo U7 de los últimos 7 días: 562 `model_change`, 49 por fallback.
 
@@ -31,8 +33,8 @@ Medición en vivo de solo lectura (`scripts/live-gates.sh --run`): CPA `/healthz
 
 ## Riesgos abiertos
 
-- Con grabación, K2 queda a 0,4 ms del umbral; es lo primero que fallaría con más carga.
-- K2 se midió en build de desarrollo; falta repetirlo en release y en vivo.
+- K2 no pasa con 8 en vuelo reales: el extra mediano es ≤1 ms, pero la cola (p95 6–7 ms, p99 11–13 ms) supera el umbral, y más con grabación. Falta la causa raíz.
+- K2 se midió en release en una máquina cargada; falta repetirlo en una máquina tranquila y en vivo.
 - El reinicio se probó relanzando el binario, no con launchd real.
 - tierwarden pasa a ser punto único para omp hasta la vuelta atrás; mitigado con KeepAlive y `rollback.sh`.
 
