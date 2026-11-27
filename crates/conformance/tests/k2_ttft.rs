@@ -1,7 +1,9 @@
 //! K2 (D05 §6 P9, D01 F0): TTFT overhead of `Legacy` ≤ 5 ms p95, upstream fake with a 50 ms tick.
 //!
-//! TTFT = from opening the client connection to receiving the first SSE event, so the proxy's extra connect
-//! to CPA counts. The overhead comes from paired samples: one request straight to the fake and one through
+//! TTFT = from writing the request on an open keep-alive connection to receiving the first SSE event. Real
+//! clients keep connections open: on the live system (lsof on :8317, 3 samples) omp held 1 persistent
+//! connection to CPA and the GUI 2. Each worker opens its two connections (to the fake and to the proxy)
+//! once, during the warm-up, and the proxy reuses its own to the fake. The overhead comes from paired samples: one request straight to the fake and one through
 //! the proxy, started together as two tasks, with the one spawned first alternating from pair to pair. Both
 //! halves run under the same load at the same instant, so a stall of the host hits both; pairs taken back to
 //! back share only slow drift, and on a loaded host their direct-vs-direct spread alone exceeded the gate.
@@ -36,6 +38,7 @@ const WARMUP_PAIRS: usize = 64;
 const PAIRS: usize = 1000;
 /// Run and discarded after measuring, so `IN_FLIGHT` requests stay in flight until the last measured pair ends.
 const COOLDOWN_PAIRS: usize = PAIRS_IN_FLIGHT;
+const REQUEST: &[u8] = b"POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 15\r\n\r\n{\"stream\":true}";
 const BODY: &[u8] = b"{\"stream\":true}";
 const FIRST: &[u8] = b"data: {\"choices\":[{\"delta\":{\"content\":\"Hola\"}}]}\n\n";
 const GATE: Duration = Duration::from_millis(5);
@@ -45,20 +48,18 @@ const _: () = assert!(PAIRS >= 1000, "K2 rests on at least 1000 pairs");
 /// Requests in flight right now, across all workers.
 static LOAD: AtomicUsize = AtomicUsize::new(0);
 
-async fn ttft(addr: SocketAddr) -> Duration {
+/// One request on `conn`, kept open for the next; returns the TTFT and the connection.
+async fn ttft(mut conn: RawConn) -> (Duration, RawConn) {
     LOAD.fetch_add(1, Ordering::SeqCst);
     let started = Instant::now();
-    let mut client = RawConn::connect(addr).await;
-    client
-        .write(b"POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 15\r\n\r\n{\"stream\":true}")
-        .await;
-    let head = client.read_head().await;
+    conn.write(REQUEST).await;
+    let head = conn.read_head().await;
     assert!(head.starts_with("HTTP/1.1 200"), "{head}");
-    assert_eq!(client.read_chunked_at_least(FIRST.len()).await, FIRST);
+    assert_eq!(conn.read_chunked_at_least(FIRST.len()).await, FIRST);
     let ttft = started.elapsed();
-    let _ = client.read_chunked_body().await;
+    let _ = conn.read_chunked_body().await;
     LOAD.fetch_sub(1, Ordering::SeqCst);
-    ttft
+    (ttft, conn)
 }
 
 #[derive(Clone, Copy)]
@@ -105,6 +106,8 @@ async fn paired(fake: SocketAddr, proxy: SocketAddr) -> Run {
             let (next, measured) = (next.clone(), measured.clone());
             tokio::spawn(async move {
                 sleep(TICK * w as u32 / PAIRS_IN_FLIGHT as u32).await;
+                let (mut to_fake, mut to_proxy) =
+                    (RawConn::connect(fake).await, RawConn::connect(proxy).await);
                 let mut pairs = Vec::new();
                 loop {
                     let n = next.fetch_add(1, Ordering::SeqCst);
@@ -112,16 +115,17 @@ async fn paired(fake: SocketAddr, proxy: SocketAddr) -> Run {
                         return pairs;
                     }
                     let (direct, proxied) = if n % 2 == 0 {
-                        let direct = tokio::spawn(ttft(fake));
-                        (direct, tokio::spawn(ttft(proxy)))
+                        let direct = tokio::spawn(ttft(to_fake));
+                        (direct, tokio::spawn(ttft(to_proxy)))
                     } else {
-                        let proxied = tokio::spawn(ttft(proxy));
-                        (tokio::spawn(ttft(fake)), proxied)
+                        let proxied = tokio::spawn(ttft(to_proxy));
+                        (tokio::spawn(ttft(to_fake)), proxied)
                     };
-                    let pair = Pair {
-                        direct: direct.await.unwrap(),
-                        proxied: proxied.await.unwrap(),
-                    };
+                    let (direct, conn) = direct.await.unwrap();
+                    to_fake = conn;
+                    let (proxied, conn) = proxied.await.unwrap();
+                    to_proxy = conn;
+                    let pair = Pair { direct, proxied };
                     if measured.contains(&n) {
                         pairs.push(pair);
                     }
