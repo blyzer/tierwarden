@@ -14,7 +14,7 @@ usage: $(basename "$0") [--dry-run | --run] [options]
   --cpa HOST:PORT        CLIProxyAPI (default 127.0.0.1:$TW_CPA_PORT)
   --proxy HOST:PORT      tierwarden (default 127.0.0.1:$TW_PROXY_PORT)
   --api-key-env VAR      env var holding the CPA API key (default CPA_API_KEY)
-  --models-file PATH     else read the apiKey of the provider whose baseUrl is the CPA port
+  --models-file PATH     else read the apiKey of the provider whose baseUrl is the CPA or proxy port
                          (default \$HOME/.omp/agent/models.yml; read, never written)
   --ttft-model MODEL     also sample time to first SSE data line on both ports (inference, costs tokens)
   --ttft-samples N       samples per port (default 5)
@@ -66,10 +66,10 @@ trap 'rm -rf "$work"' EXIT
 # API key goes into a 0600 curl config file, never argv or output.
 key="${!key_env:-}"
 if [ -z "$key" ] && [ -f "$models_file" ]; then
-  key="$(TW_PORT="${cpa##*:}" ruby -ryaml -e '
+  key="$(TW_PORT="${cpa##*:}" TW_PROXY="${proxy##*:}" ruby -ryaml -e '
     y = Psych.respond_to?(:unsafe_load_file) ? Psych.unsafe_load_file(ARGV[0]) : Psych.load_file(ARGV[0])
     (y["providers"] || {}).each_value do |p|
-      next unless p.is_a?(Hash) && p["baseUrl"].to_s =~ %r{://(127\.0\.0\.1|localhost):#{ENV["TW_PORT"]}(/|$)}
+      next unless p.is_a?(Hash) && p["baseUrl"].to_s =~ %r{://(127\.0\.0\.1|localhost):(#{ENV["TW_PORT"]}|#{ENV["TW_PROXY"]})(/|$)}
       k = p["apiKey"].to_s
       k = ENV.fetch(k, "") if k =~ /\A[A-Z_][A-Z0-9_]*\z/  # omp treats an all-caps value as an env var name
       print k; break
