@@ -36,6 +36,7 @@ const WARMUP_PAIRS: usize = 64;
 const PAIRS: usize = 1000;
 /// Run and discarded after measuring, so `IN_FLIGHT` requests stay in flight until the last measured pair ends.
 const COOLDOWN_PAIRS: usize = PAIRS_IN_FLIGHT;
+const BODY: &[u8] = b"{\"stream\":true}";
 const FIRST: &[u8] = b"data: {\"choices\":[{\"delta\":{\"content\":\"Hola\"}}]}\n\n";
 const GATE: Duration = Duration::from_millis(5);
 
@@ -70,12 +71,15 @@ struct Pair {
 struct Run {
     pairs: Vec<Pair>,
     load: Vec<usize>,
+    /// CPU time of the whole process (clients, fake and proxy) over the run, warm-up and cool-down included.
+    cpu: Duration,
 }
 
 /// Runs warm-up, measured and cool-down pairs (`fake` against `proxy`), `PAIRS_IN_FLIGHT` at a time, and
 /// returns the measured ones. Pair numbers come from one shared counter, so the phases follow each other
 /// without the load draining in between.
 async fn paired(fake: SocketAddr, proxy: SocketAddr) -> Run {
+    let cpu_before = cpu();
     let next = Arc::new(AtomicUsize::new(0));
     let measured = WARMUP_PAIRS..WARMUP_PAIRS + PAIRS;
     let total = measured.end + COOLDOWN_PAIRS;
@@ -133,6 +137,7 @@ async fn paired(fake: SocketAddr, proxy: SocketAddr) -> Run {
     Run {
         pairs,
         load: sampler.await.unwrap(),
+        cpu: cpu().saturating_sub(cpu_before),
     }
 }
 
@@ -154,6 +159,33 @@ fn percentile(sorted: &[i64], p: f64) -> i64 {
 
 fn ms(ns: i64) -> f64 {
     (ns as f64 / 1e3).round() / 1e3
+}
+
+/// CPU time (user + system) of this whole process so far, from `ps`: `getrusage` needs unsafe, forbidden here.
+fn cpu() -> Duration {
+    let out = std::process::Command::new("ps")
+        .args(["-o", "time=", "-p", &std::process::id().to_string()])
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    let secs = text
+        .trim()
+        .split(':')
+        .fold(0.0, |acc, part| acc * 60.0 + part.parse::<f64>().unwrap());
+    Duration::from_secs_f64(secs)
+}
+
+/// One streamed answer of the fake CPA: head, a tick, the first event, `[DONE]`.
+async fn respond(conn: &mut RawConn) {
+    conn.write(
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n",
+    )
+    .await;
+    sleep(TICK).await;
+    conn.write(format!("{:x}\r\n", FIRST.len()).as_bytes())
+        .await;
+    conn.write(FIRST).await;
+    conn.write(b"\r\ne\r\ndata: [DONE]\n\n\r\n0\r\n\r\n").await;
 }
 
 fn summary(sorted: &[i64]) -> Value {
@@ -203,15 +235,16 @@ impl Overhead {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn k2_ttft_overhead_p95_is_within_5_ms() {
+    // Keeps the connection open for the next request, like CPA (Go's server keeps HTTP/1.1 alive).
     let fake = FakeUpstream::start(|mut ex| async move {
         let _ = ex.read_body().await;
-        ex.conn
-            .write(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n")
-            .await;
-        sleep(TICK).await;
-        ex.conn.write(format!("{:x}\r\n", FIRST.len()).as_bytes()).await;
-        ex.conn.write(FIRST).await;
-        ex.conn.write(b"\r\ne\r\ndata: [DONE]\n\n\r\n0\r\n\r\n").await;
+        loop {
+            respond(&mut ex.conn).await;
+            if ex.conn.try_read_head().await.is_none() {
+                return;
+            }
+            let _ = ex.conn.read_exact(BODY.len()).await;
+        }
     })
     .await;
     let proxy = Proxy::to(fake.addr).await;
@@ -222,9 +255,21 @@ async fn k2_ttft_overhead_p95_is_within_5_ms() {
     )
     .await;
 
-    let legacy = Overhead::of(&paired(fake.addr, proxy.addr).await);
-    let recorded = Overhead::of(&paired(fake.addr, recording.addr).await);
-    let floor = Overhead::of(&paired(fake.addr, fake.addr).await);
+    // Each proxy is dropped after its run, so no idle upstream connection outlives it.
+    let legacy_run = paired(fake.addr, proxy.addr).await;
+    drop(proxy);
+    let recorded_run = paired(fake.addr, recording.addr).await;
+    drop(recording);
+    let floor_run = paired(fake.addr, fake.addr).await;
+    let total = (WARMUP_PAIRS + PAIRS + COOLDOWN_PAIRS) as f64;
+    // Every pair costs one direct request; the floor's second request is direct too, the others proxied.
+    let proxy_cpu_us = |run: &Run| {
+        ((run.cpu.as_secs_f64() - floor_run.cpu.as_secs_f64()) / total * 1e7).round() / 10.0
+    };
+    let (legacy_cpu, recorded_cpu) = (proxy_cpu_us(&legacy_run), proxy_cpu_us(&recorded_run));
+    let legacy = Overhead::of(&legacy_run);
+    let recorded = Overhead::of(&recorded_run);
+    let floor = Overhead::of(&floor_run);
     let gate = nanos(GATE);
     let report = json!({
         "gate": "K2", "method": "paired", "tick_ms": TICK.as_millis() as u64, "in_flight": IN_FLIGHT,
@@ -236,6 +281,9 @@ async fn k2_ttft_overhead_p95_is_within_5_ms() {
         "overhead_p95_ms": ms(legacy.p95), "overhead_p50_ms": ms(legacy.p50),
         "overhead_recording_p95_ms": ms(recorded.p95), "overhead_recording_p50_ms": ms(recorded.p50),
         "noise_floor_p95_ms": ms(floor.p95), "threshold_ms": ms(gate),
+        "proxy_cpu_us_per_request": legacy_cpu, "proxy_recording_cpu_us_per_request": recorded_cpu,
+        "process_cpu_s": { "legacy": legacy_run.cpu.as_secs_f64(), "legacy_recording": recorded_run.cpu.as_secs_f64(),
+            "direct_vs_direct": floor_run.cpu.as_secs_f64() },
     });
     let out = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("k2.json");
     std::fs::write(&out, serde_json::to_string_pretty(&report).unwrap()).unwrap();
